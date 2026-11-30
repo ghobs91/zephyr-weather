@@ -152,3 +152,4 @@ default.profraw
 
 # Agent tooling
 .serena/
+ios/Pods/
