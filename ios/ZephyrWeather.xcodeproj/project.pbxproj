@@ -15,6 +15,9 @@
 		86B749BE58BAEA7050F08028 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AC0BB7693FBB4CB9001E3DE1 /* PrivacyInfo.xcprivacy */; };
 		9F656B3FC111BBA76E7EE638 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2412670D95E788C9471EEC3 /* ExpoModulesProvider.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* SceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5E /* SceneDelegate.m */; };
+		BDAF20010000000000000001 /* WeatherData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDAF10010000000000000001 /* WeatherData.swift */; };
+		BDAF20020000000000000002 /* ZephyrWeatherFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDAF10020000000000000002 /* ZephyrWeatherFetcher.swift */; };
+		BDAF20030000000000000003 /* ZephyrBackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDAF10030000000000000003 /* ZephyrBackgroundRefresh.swift */; };
 		BDAF2F88F8E14D8FAED3925E /* ZephyrLiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 993092DE0FFB4AA3AA8DEBB3 /* ZephyrLiveActivityManager.swift */; };
 		C8BD99922F335CFC00EE55C4 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C8BD99912F335CFC00EE55C4 /* WidgetKit.framework */; };
 		C8BD99942F335CFC00EE55C4 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C8BD99932F335CFC00EE55C4 /* SwiftUI.framework */; };
@@ -22,9 +25,6 @@
 		C8BDAA012F3900000000AB01 /* ZephyrWidgetBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = C8BDAA032F3900000000AB03 /* ZephyrWidgetBridge.m */; };
 		C8BDAA052F4000010000AA01 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C8BD99912F335CFC00EE55C4 /* WidgetKit.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
 		C8BDBB012F4000010000BB01 /* ZephyrWidgetReloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8BDBB022F4000010000BB02 /* ZephyrWidgetReloader.swift */; };
-		BDAF20010000000000000001 /* WeatherData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDAF10010000000000000001 /* WeatherData.swift */; };
-		BDAF20020000000000000002 /* ZephyrWeatherFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDAF10020000000000000002 /* ZephyrWeatherFetcher.swift */; };
-		BDAF20030000000000000003 /* ZephyrBackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDAF10030000000000000003 /* ZephyrBackgroundRefresh.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -63,6 +63,9 @@
 		A1B2C3D4E5F60718293A4B5D /* SceneDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SceneDelegate.h; path = ZephyrWeather/SceneDelegate.h; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5E /* SceneDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = SceneDelegate.m; path = ZephyrWeather/SceneDelegate.m; sourceTree = "<group>"; };
 		AC0BB7693FBB4CB9001E3DE1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = ZephyrWeather/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		BDAF10010000000000000001 /* WeatherData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WeatherData.swift; path = ZephyrWeatherWidgets/WeatherData.swift; sourceTree = "<group>"; };
+		BDAF10020000000000000002 /* ZephyrWeatherFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZephyrWeatherFetcher.swift; path = ZephyrWeatherWidgets/ZephyrWeatherFetcher.swift; sourceTree = "<group>"; };
+		BDAF10030000000000000003 /* ZephyrBackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZephyrBackgroundRefresh.swift; path = ZephyrWeather/ZephyrBackgroundRefresh.swift; sourceTree = "<group>"; };
 		C2412670D95E788C9471EEC3 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-ZephyrWeather/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		C86BFB922F3366BE001AFED0 /* ZephyrWeather.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = ZephyrWeather.entitlements; path = ZephyrWeather/ZephyrWeather.entitlements; sourceTree = "<group>"; };
 		C8BD99902F335CFC00EE55C4 /* ZephyrWeatherWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ZephyrWeatherWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -72,9 +75,6 @@
 		C8BDAA022F3900000000AB02 /* ZephyrWidgetBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ZephyrWidgetBridge.h; path = ZephyrWeather/ZephyrWidgetBridge.h; sourceTree = "<group>"; };
 		C8BDAA032F3900000000AB03 /* ZephyrWidgetBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = ZephyrWidgetBridge.m; path = ZephyrWeather/ZephyrWidgetBridge.m; sourceTree = "<group>"; };
 		C8BDBB022F4000010000BB02 /* ZephyrWidgetReloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZephyrWidgetReloader.swift; path = ZephyrWeather/ZephyrWidgetReloader.swift; sourceTree = "<group>"; };
-		BDAF10010000000000000001 /* WeatherData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WeatherData.swift; path = ZephyrWeatherWidgets/WeatherData.swift; sourceTree = "<group>"; };
-		BDAF10020000000000000002 /* ZephyrWeatherFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZephyrWeatherFetcher.swift; path = ZephyrWeatherWidgets/ZephyrWeatherFetcher.swift; sourceTree = "<group>"; };
-		BDAF10030000000000000003 /* ZephyrBackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZephyrBackgroundRefresh.swift; path = ZephyrWeather/ZephyrBackgroundRefresh.swift; sourceTree = "<group>"; };
 		D738859BDE98B13B02DC0CBB /* Pods-ZephyrWeather.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-ZephyrWeather.debug.xcconfig"; path = "Target Support Files/Pods-ZephyrWeather/Pods-ZephyrWeather.debug.xcconfig"; sourceTree = "<group>"; };
 		DA0959E53F449F7E1DB5B4D0 /* Pods_ZephyrWeather.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_ZephyrWeather.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		EBABA00DA58E4D28597541CE /* Pods-ZephyrWeather.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-ZephyrWeather.release.xcconfig"; path = "Target Support Files/Pods-ZephyrWeather/Pods-ZephyrWeather.release.xcconfig"; sourceTree = "<group>"; };
@@ -493,7 +493,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = ZephyrWeather/ZephyrWeather.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 87;
+				CURRENT_PROJECT_VERSION = 88;
 				DEAD_CODE_STRIPPING = YES;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = YES;
 				DEVELOPMENT_TEAM = XTXZ3CYRPX;
@@ -538,7 +538,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = ZephyrWeather/ZephyrWeather.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 87;
+				CURRENT_PROJECT_VERSION = 88;
 				DEAD_CODE_STRIPPING = YES;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = YES;
 				DEVELOPMENT_TEAM = XTXZ3CYRPX;
@@ -781,7 +781,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CODE_SIGN_ENTITLEMENTS = ZephyrWeatherWidgetsExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 87;
+				CURRENT_PROJECT_VERSION = 88;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = YES;
@@ -839,7 +839,7 @@
 				CODE_SIGN_ENTITLEMENTS = ZephyrWeatherWidgetsExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 87;
+				CURRENT_PROJECT_VERSION = 88;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = YES;
