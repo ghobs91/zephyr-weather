@@ -18,7 +18,9 @@ describe('CurrentWeatherWidget source', () => {
     expect(source).toContain('let compactRowHeight: CGFloat = 17');
     expect(source).toContain('VStack(alignment: .leading, spacing: 0)');
     expect(source).not.toContain('forecastTopPadding');
-    expect(source).toContain('showsDivider: index < upcomingDailyForecast.count - 1');
+    expect(source).toContain(
+      'showsDivider: index < upcomingDailyForecast.count - 1',
+    );
   });
 
   it('shows the location name, day names, and high-temp degree symbol in the small widget', () => {
@@ -58,7 +60,9 @@ describe('CurrentWeatherWidget source', () => {
 
     expect(source).toContain('[.systemSmall, .systemMedium, .systemLarge]');
     expect(source).toContain('families.append(.systemExtraLarge)');
-    expect(source).toContain('family == .systemLarge || family == .systemExtraLarge');
+    expect(source).toContain(
+      'family == .systemLarge || family == .systemExtraLarge',
+    );
   });
 
   it('refreshes widget data from the widget process itself', () => {
@@ -68,12 +72,36 @@ describe('CurrentWeatherWidget source', () => {
       'utf8',
     );
 
-    for (const file of ['CurrentWeatherWidget.swift', 'DailyForecastWidget.swift']) {
+    for (const file of [
+      'CurrentWeatherWidget.swift',
+      'DailyForecastWidget.swift',
+    ]) {
       const source = fs.readFileSync(path.join(widgetsDir, file), 'utf8');
       expect(source).toContain('await ZephyrWeatherFetcher.refreshWeather(');
     }
 
     expect(fetcher).toContain('api.open-meteo.com');
     expect(fetcher).toContain('saveWeatherData');
+  });
+
+  it('keeps the app daily forecast instead of overwriting it with the model day codes', () => {
+    const fetcher = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        'ios',
+        'ZephyrWeatherWidgets',
+        'ZephyrWeatherFetcher.swift',
+      ),
+      'utf8',
+    );
+
+    // Open-Meteo's daily weather_code summarises each day by its most severe
+    // hour, so writing it over the app's national-source forecast turned every
+    // day of the widget week into the cloud glyph until the app was reopened.
+    expect(fetcher).toContain('merging(fresh, withAppRecord: cached)');
+    expect(fetcher).toContain('appDailyTrustInterval');
+    expect(fetcher).toContain(
+      'WeatherDataManager.shared.saveWeatherData(merged, for: location.id)',
+    );
   });
 });

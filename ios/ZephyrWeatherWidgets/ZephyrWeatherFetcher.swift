@@ -16,6 +16,18 @@ enum ZephyrWeatherFetcher {
     /// fetches when both widgets refresh close together.
     static let freshnessInterval: TimeInterval = 10 * 60
 
+    /// How long the app's own daily forecast is treated as authoritative.
+    ///
+    /// The app builds `daily` from national weather services merged with the
+    /// global models and renders those exact icons, while Open-Meteo's
+    /// `daily.weather_code` summarises a day by its *most severe* hour — one
+    /// overcast hour turns the whole day into "cloudy", which is why an
+    /// unfiltered self-fetch showed the cloud glyph for every day of the week
+    /// until the app was opened again. Ahead of this window the app rewrites
+    /// the record on every launch, so mirroring its days is what the user
+    /// expects; past it, a fresh model forecast beats a stale one.
+    static let appDailyTrustInterval: TimeInterval = 24 * 60 * 60
+
     /// Short-timeout session so a slow network never stalls the timeline.
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
@@ -58,8 +70,9 @@ enum ZephyrWeatherFetcher {
                 unit: unit,
                 locationName: location.name
             )
-            WeatherDataManager.shared.saveWeatherData(fresh, for: location.id)
-            return fresh
+            let merged = merging(fresh, withAppRecord: cached)
+            WeatherDataManager.shared.saveWeatherData(merged, for: location.id)
+            return merged
         } catch {
             os_log(
                 "[ZephyrWeatherFetcher] refresh failed: %{public}@",
@@ -84,6 +97,41 @@ enum ZephyrWeatherFetcher {
             }
         }
         return refreshedAny
+    }
+
+    /// Keep the app's daily forecast while it is still current, filling in only
+    /// the days it does not cover (e.g. beyond the app's own forecast window).
+    /// Current conditions and the hourly series always come from the fetch.
+    private static func merging(_ fetched: WeatherData, withAppRecord cached: WeatherData?) -> WeatherData {
+        guard let cached,
+              !cached.daily.isEmpty,
+              let cachedUpdated = cached.lastUpdated,
+              Date().timeIntervalSince(cachedUpdated) < appDailyTrustInterval
+        else {
+            return fetched
+        }
+
+        let appDays = Set(cached.daily.map { DailyDayKey.key(for: $0.date) })
+        let extraDays = fetched.daily.filter { !appDays.contains(DailyDayKey.key(for: $0.date)) }
+        let daily = (cached.daily + extraDays).sorted {
+            DailyDayKey.key(for: $0.date) < DailyDayKey.key(for: $1.date)
+        }
+
+        os_log(
+            "[ZephyrWeatherFetcher] keeping %ld app day(s), adding %ld fetched day(s)",
+            type: .info,
+            cached.daily.count,
+            extraDays.count
+        )
+
+        return WeatherData(
+            current: fetched.current ?? cached.current,
+            daily: daily,
+            hourly: fetched.hourly,
+            locationName: fetched.locationName,
+            temperatureUnit: fetched.temperatureUnit,
+            lastUpdated: fetched.lastUpdated
+        )
     }
 
     // MARK: - Open-Meteo
