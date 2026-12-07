@@ -144,7 +144,7 @@ describe('fetchPreferredWeather', () => {
     expect(result.confidence.sourceNames).toEqual(['Open-Meteo']);
   });
 
-  it('weights NWS as the combined weight of the global models (US)', async () => {
+  it('weights NWS above the single augmenting model (US)', async () => {
     const date = new Date('2026-09-29T12:00:00.000Z');
     const member = (code) => ({
       current: {weatherCode: code, weatherText: code},
@@ -166,9 +166,58 @@ describe('fetchPreferredWeather', () => {
       'America/New_York',
     );
 
-    // 2-2 tie between {Open-Meteo, Met.no} = CLOUDY and NWS = CLEAR;
-    // NWS carries the combined weight, so weather.gov wins.
+    // NWS (weight 3) beats the single augment (weight 1).
     expect(result.dailyForecast[0].day.weatherCode).toBe('CLEAR');
     expect(result.current.weatherCode).toBe('CLEAR');
+  });
+
+  it('spends only one augmenting model when the primary source answered', async () => {
+    isUSLocation.mockResolvedValue(true);
+    fetchNWSWeather.mockResolvedValue(createWeather());
+    fetchAirQuality.mockResolvedValue(null);
+    fetchWeather.mockResolvedValue(createWeather());
+
+    await fetchPreferredWeather(38.1234, -77.4321, 'America/New_York');
+
+    // Open-Meteo always rides along (it carries nowcast + AQI), but the other
+    // two global models are only fetched when the primary failed.
+    expect(fetchWeather).toHaveBeenCalledTimes(1);
+    expect(fetchMetNoWeather).not.toHaveBeenCalled();
+    expect(fetchBrightSkyWeather).not.toHaveBeenCalled();
+  });
+
+  it('widens to every global model when the primary source failed', async () => {
+    isUSLocation.mockResolvedValue(true);
+    fetchNWSWeather.mockResolvedValue(null);
+    fetchAirQuality.mockResolvedValue(null);
+    fetchWeather.mockResolvedValue(createWeather());
+    fetchMetNoWeather.mockResolvedValue(createWeather());
+    fetchBrightSkyWeather.mockResolvedValue(createWeather());
+
+    const result = await fetchPreferredWeather(
+      38.5555,
+      -77.4444,
+      'America/New_York',
+      'US',
+    );
+
+    expect(fetchMetNoWeather).toHaveBeenCalledTimes(1);
+    expect(fetchBrightSkyWeather).toHaveBeenCalledTimes(1);
+    expect(result).not.toBeNull();
+  });
+
+  it('serves concurrent requests for one coordinate from a single flight', async () => {
+    isUSLocation.mockResolvedValue(true);
+    fetchNWSWeather.mockResolvedValue(createWeather());
+    fetchAirQuality.mockResolvedValue(null);
+    fetchWeather.mockResolvedValue(createWeather());
+
+    const [first, second] = await Promise.all([
+      fetchPreferredWeather(40.7061, -74.0087, 'America/New_York', 'US'),
+      fetchPreferredWeather(40.7061, -74.0087, 'America/New_York', 'US'),
+    ]);
+
+    expect(fetchNWSWeather).toHaveBeenCalledTimes(1);
+    expect(first).toBe(second);
   });
 });

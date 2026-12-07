@@ -1,8 +1,4 @@
-import {
-  fetchWeather,
-  fetchAirQuality,
-  fetchMinutelyPrecipitation,
-} from './openMeteoService';
+import {fetchWeather, fetchAirQuality} from './openMeteoService';
 import {fetchNWSWeather, isUSLocation} from './nwsService';
 import {fetchMetNoWeather} from './metnoService';
 import {fetchBrightSkyWeather} from './brightSkyService';
@@ -89,6 +85,25 @@ const OPEN_METEO_ATTRIBUTION =
   AUGMENTING_SOURCES.find((source) => source.id === 'open-meteo')
     ?.attribution ?? 'Open-Meteo.com (CC-BY 4.0)';
 
+/**
+ * Feature feeds (space weather, tides, warnings) are decorative next to the
+ * forecast: a sync throw, a rejection or a null must settle to a safe default
+ * instead of taking the whole refresh down with it.
+ */
+function safeFeature<T>(
+  call: () => Promise<T | null | undefined> | null | undefined,
+  fallback: T,
+): Promise<T> {
+  try {
+    return Promise.resolve(call()).then(
+      (value) => (value ?? fallback) as T,
+      () => fallback,
+    );
+  } catch {
+    return Promise.resolve(fallback);
+  }
+}
+
 /** A fetched source plus the attribution string to credit if it is used. */
 interface SourcedWeather {
   source: EnsembleSource;
@@ -161,14 +176,74 @@ async function runFetcher(
 }
 
 /**
+ * Rounding used for the single-flight key. Two refreshes for the same place
+ * (pager settle, foreground, pull-to-refresh) must share one fan-out; the same
+ * coordinate is the same forecast.
+ */
+function flightKey(
+  latitude: number,
+  longitude: number,
+  timezone: string,
+  countryCode?: string,
+): string {
+  return `${latitude.toFixed(2)},${longitude.toFixed(2)}|${timezone}|${(
+    countryCode ?? ''
+  ).toUpperCase()}`;
+}
+
+/**
+ * In-flight fan-outs, keyed by `flightKey`. Entries are removed as soon as the
+ * request settles, so this is request coalescing, not caching.
+ */
+const inFlight = new Map<string, Promise<Weather>>();
+
+/** Test hook — the map is module state and would leak between cases. */
+export const __preferredWeatherTestUtils = {
+  resetInFlight(): void {
+    inFlight.clear();
+  },
+  inFlightCount(): number {
+    return inFlight.size;
+  },
+};
+
+/**
  * Fetches weather with national-official-first priority.
  *
  * The authoritative national service for `countryCode` (if integrated and
- * usable) is the primary source and carries dominant ensemble weight; global
- * models augment it for confidence and serve as fallback when it is
- * unavailable. Open-Meteo remains the global last resort.
+ * usable) is the primary source and carries dominant ensemble weight; a single
+ * global model augments it for consensus and confidence. When the primary is
+ * unavailable, the remaining global models are fetched so the screen still has
+ * a cross-model consensus. Open-Meteo remains the global last resort.
+ *
+ * Concurrent calls for the same rounded coordinate share one fan-out.
  */
 export async function fetchPreferredWeather(
+  latitude: number,
+  longitude: number,
+  timezone: string,
+  countryCode?: string,
+  locationName?: string,
+): Promise<Weather> {
+  const key = flightKey(latitude, longitude, timezone, countryCode);
+  const existing = inFlight.get(key);
+  if (existing) return existing;
+
+  let run: Promise<Weather>;
+  run = fetchPreferredWeatherUncached(
+    latitude,
+    longitude,
+    timezone,
+    countryCode,
+    locationName,
+  ).finally(() => {
+    if (inFlight.get(key) === run) inFlight.delete(key);
+  });
+  inFlight.set(key, run);
+  return run;
+}
+
+async function fetchPreferredWeatherUncached(
   latitude: number,
   longitude: number,
   timezone: string,
@@ -188,70 +263,84 @@ export async function fetchPreferredWeather(
     if (isUS) primary = NATIONAL_SOURCES.find((s) => s.id === 'nws');
   }
 
-  const jobs: Array<Promise<SourcedWeather | null>> = [];
+  // Feature data is independent of the forecast ensemble — start it now so it
+  // overlaps the network instead of queueing behind it.
+  const spaceWeatherJob = safeFeature(() => fetchSpaceWeather(), null);
+  const tidesJob =
+    countryCode === 'US'
+      ? safeFeature(() => fetchTides(latitude, longitude), null)
+      : Promise.resolve(null);
+  const meteoAlarmJob =
+    countryCode && EUMETNET_COUNTRIES.has(countryCode.toUpperCase())
+      ? safeFeature(() => fetchMeteoAlarmAlerts(latitude, longitude), [])
+      : Promise.resolve([]);
 
-  if (primary) {
+  const primaryJob: Promise<SourcedWeather | null> = (() => {
+    if (!primary) return Promise.resolve(null);
     const fetcher = NATIONAL_FETCHERS[primary.id];
-    if (fetcher) {
-      jobs.push(
-        runFetcher(
-          primary,
-          fetcher,
+    if (!fetcher) return Promise.resolve(null);
+    return runFetcher(
+      primary,
+      fetcher,
+      latitude,
+      longitude,
+      timezone,
+      PRIMARY_WEIGHT,
+      locationName,
+    );
+  })();
+
+  // Global models, minus the primary's own model (never fetch the same upstream
+  // twice, e.g. Norway: met.no).
+  const usableAugments = AUGMENTING_SOURCES.filter(
+    (source) => !(primary && AUGMENT_SERVICE_ID[source.id] === primary.id),
+  );
+  const [firstAugment, ...otherAugments] = usableAugments;
+
+  const firstAugmentJob: Promise<SourcedWeather | null> =
+    firstAugment && AUGMENT_FETCHERS[firstAugment.id]
+      ? runFetcher(
+          firstAugment,
+          AUGMENT_FETCHERS[firstAugment.id],
           latitude,
           longitude,
           timezone,
-          PRIMARY_WEIGHT,
+          AUGMENT_WEIGHT,
           locationName,
-        ),
-      );
-    }
-  }
+        )
+      : Promise.resolve(null);
 
-  for (const source of AUGMENTING_SOURCES) {
-    if (primary && AUGMENT_SERVICE_ID[source.id] === primary.id) continue;
-    const fetcher = AUGMENT_FETCHERS[source.id];
-    if (!fetcher) continue;
-    jobs.push(
-      runFetcher(
-        source,
-        fetcher,
-        latitude,
-        longitude,
-        timezone,
-        AUGMENT_WEIGHT,
-        locationName,
-      ),
-    );
-  }
+  const [primaryResult, firstAugmentResult] = await Promise.all([
+    primaryJob,
+    firstAugmentJob,
+  ]);
 
-  // Minutely precipitation is a pseudo-source contributing only minutely data.
-  jobs.push(
-    fetchMinutelyPrecipitation(latitude, longitude)
-      .then((minutely): SourcedWeather | null =>
-        minutely.length
-          ? {
-              source: {
-                name: 'Open-Meteo-Minutely',
-                weather: {
-                  dailyForecast: [],
-                  hourlyForecast: [],
-                  minutelyForecast: minutely,
-                },
-                weight: AUGMENT_WEIGHT,
-              },
-              attribution: OPEN_METEO_ATTRIBUTION,
-            }
-          : null,
-      )
-      .catch((err) => {
-        console.warn('Minutely precipitation fetch failed:', err);
-        return null;
-      }),
-  );
-
-  const results = (await Promise.all(jobs)).filter(
+  const results = [primaryResult, firstAugmentResult].filter(
     (result): result is SourcedWeather => result !== null,
   );
+
+  // Primary failed or does not exist for this country: widen the fan-out to the
+  // remaining global models so confidence still reflects a cross-model check.
+  if (!primaryResult) {
+    const extraResults = await Promise.all(
+      otherAugments
+        .filter((source) => AUGMENT_FETCHERS[source.id])
+        .map((source) =>
+          runFetcher(
+            source,
+            AUGMENT_FETCHERS[source.id],
+            latitude,
+            longitude,
+            timezone,
+            AUGMENT_WEIGHT,
+            locationName,
+          ),
+        ),
+    );
+    for (const result of extraResults) {
+      if (result) results.push(result);
+    }
+  }
 
   let combined: Weather;
   const usedAttributions: string[] = [];
@@ -274,13 +363,9 @@ export async function fetchPreferredWeather(
 
   // Feature data — not ensemble inputs.
   const [spaceWeather, tides, meteoAlarmAlerts] = await Promise.all([
-    fetchSpaceWeather().catch(() => null),
-    countryCode === 'US'
-      ? fetchTides(latitude, longitude).catch(() => null)
-      : Promise.resolve(null),
-    countryCode && EUMETNET_COUNTRIES.has(countryCode.toUpperCase())
-      ? fetchMeteoAlarmAlerts(latitude, longitude).catch(() => [])
-      : Promise.resolve([]),
+    spaceWeatherJob,
+    tidesJob,
+    meteoAlarmJob,
   ]);
   if (spaceWeather) combined.spaceWeather = spaceWeather;
   if (tides) combined.tides = tides;

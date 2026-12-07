@@ -1,4 +1,4 @@
-import axios from 'axios';
+import {http} from './http';
 import {
   Weather,
   Current,
@@ -14,6 +14,8 @@ const OPEN_METEO_BASE_URL = 'https://api.open-meteo.com/v1';
 const OPEN_METEO_AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1';
 
 interface OpenMeteoForecastResponse {
+  /** Present because `fetchWeather` requests it — one request, not two. */
+  minutely_15?: {time?: string[]; precipitation?: number[]};
   latitude: number;
   longitude: number;
   timezone: string;
@@ -290,13 +292,17 @@ export async function fetchWeather(
       ].join(','),
       forecast_days: '16',
       past_days: '1',
+      // Nowcast rides along with the forecast request instead of costing a
+      // second round-trip to the same endpoint.
+      minutely_15: 'precipitation',
+      forecast_minutely_15_hours: '1',
     });
 
     const [forecastResponse, airQualityResponse] = await Promise.all([
-      axios.get<OpenMeteoForecastResponse>(
+      http.get<OpenMeteoForecastResponse>(
         `${OPEN_METEO_BASE_URL}/forecast?${forecastParams}`
       ),
-      axios.get<OpenMeteoAirQualityResponse>(
+      http.get<OpenMeteoAirQualityResponse>(
         `${OPEN_METEO_AIR_QUALITY_URL}/air-quality?latitude=${latitude}&longitude=${longitude}&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,european_aqi,us_aqi&hourly=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,european_aqi,us_aqi,grass_pollen,birch_pollen,ragweed_pollen,olive_pollen&timezone=${timezone}`
       ),
     ]);
@@ -458,6 +464,12 @@ export async function fetchWeather(
       } as Hourly;
     }) ?? [];
 
+    const minutelyForecast = forecast.minutely_15?.time?.map((time, index) => ({
+      date: new Date(time),
+      minuteInterval: 15,
+      precipitationIntensity: forecast.minutely_15?.precipitation?.[index],
+    }));
+
     return {
       base: {
         refreshTime: new Date(),
@@ -467,6 +479,7 @@ export async function fetchWeather(
       current,
       dailyForecast,
       hourlyForecast,
+      minutelyForecast,
       alerts: [],
     };
   } catch (error) {
@@ -493,7 +506,7 @@ interface GeocodingResult {
 
 export async function searchLocations(query: string): Promise<GeocodingResult[]> {
   try {
-    const response = await axios.get<{results?: GeocodingResult[]}>(
+    const response = await http.get<{results?: GeocodingResult[]}>(
       `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=10&language=en&format=json`
     );
     return response.data.results ?? [];
@@ -510,7 +523,7 @@ export async function reverseGeocode(
   try {
     // Open-Meteo doesn't have reverse geocoding, so we'll use a simple approximation
     // In a production app, you'd want to use Nominatim or another service
-    const response = await axios.get<{results?: GeocodingResult[]}>(
+    const response = await http.get<{results?: GeocodingResult[]}>(
       `https://geocoding-api.open-meteo.com/v1/search?name=location&count=1&language=en&format=json`
     );
     
@@ -535,7 +548,7 @@ export async function fetchAirQuality(
   timezone: string = 'auto'
 ) {
   try {
-    const response = await axios.get<OpenMeteoAirQualityResponse>(
+    const response = await http.get<OpenMeteoAirQualityResponse>(
       `${OPEN_METEO_AIR_QUALITY_URL}/air-quality?latitude=${latitude}&longitude=${longitude}&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,us_aqi&timezone=${timezone}`
     );
 
@@ -564,36 +577,3 @@ export async function fetchAirQuality(
  * Fetch 15-minute precipitation intensity forecast for the next hour.
  * Uses Open-Meteo's minutely_15 endpoint (free, no API key).
  */
-export async function fetchMinutelyPrecipitation(
-  latitude: number,
-  longitude: number,
-): Promise<Array<{date: Date; minuteInterval: number; precipitationIntensity?: number}>> {
-  try {
-    const params = new URLSearchParams({
-      latitude: latitude.toString(),
-      longitude: longitude.toString(),
-      minutely_15: 'precipitation',
-      forecast_minutely_15_hours: '1',
-    });
-
-    const response = await axios.get(
-      `${OPEN_METEO_BASE_URL}/forecast?${params}`,
-    );
-
-    const data = response.data;
-    const minutely15 = data?.minutely_15;
-
-    if (!minutely15 || !minutely15.time || !minutely15.precipitation) {
-      return [];
-    }
-
-    return minutely15.time.map((time: string, i: number) => ({
-      date: new Date(time),
-      minuteInterval: 15,
-      precipitationIntensity: minutely15.precipitation[i],
-    }));
-  } catch (error) {
-    console.error('Error fetching minutely precipitation:', error);
-    return [];
-  }
-}
