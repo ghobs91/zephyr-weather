@@ -37,7 +37,7 @@ Or open `ios/ZephyrWeather.xcworkspace` in Xcode (see `MACOS_SETUP.md` for detai
 
 - **Runner**: Jest via `npm test`; the `react-native` preset is configured in `jest.config.js`, and `jest.setup.js` registers the AsyncStorage in-memory mock. Tests are colocated in `__tests__` under `src/components`, `src/services`, `src/theme`, `src/utils`.
 - **Targeted**: `npm test -- <pattern>` (e.g. `npm test -- preferredWeatherService`).
-- **Current status (2026-08-20)**: all green — 5 suites, 12/12 passing. The widget source test asserts on `ios/ZephyrWeatherWidgets/CurrentWeatherWidget.swift`; update it when changing the widget layout.
+- **Current status (2026-12-07)**: all green — 23 suites, 190/190 passing. Radar frame budgeting and the radar legend are covered by `src/utils/__tests__/radarFrames.test.js` and `src/components/__tests__/radarLegend.test.js`. The widget source test asserts on `ios/ZephyrWeatherWidgets/CurrentWeatherWidget.swift`; update it when changing the widget layout.
 
 ## Lint, format, type check
 
@@ -62,7 +62,7 @@ Before widget work, check the Serena diagnostic memory at `.serena/memories/widg
 - **EAS** (`eas.json`): `eas build --profile production` (App Store) and `--profile development` (internal dev client); a `submit.production` profile exists. EAS project id lives in `app.json` → `expo.extra.eas.projectId`; `appVersionSource: local`.
 - **Xcode Cloud**: configured in Apple's web console; the repo-side hook is `ios/ci_scripts/ci_post_clone.sh` (installs Node, npm deps, pods, generates Expo module stubs).
 - **Fastlane** (`fastlane/Fastfile`): `cd ios && bundle exec fastlane beta` builds and uploads to TestFlight; `fastlane release` builds and uploads for App Store review. Auth is via App Store Connect API key (`Appfile`: `apple_id` intentionally empty, `team_id` set).
-- **Versioning**: version `1.6.1` and build number `8` live in `app.json`; Fastlane bumps build numbers per upload; `eas.json` has `autoIncrement: true`.
+- **Versioning**: version and iOS build number live in `app.json` (`expo.version`, `ios.buildNumber`) and are mirrored into `ios/ZephyrWeather/Info.plist` (`CFBundleShortVersionString` / `CFBundleVersion`) and the `CURRENT_PROJECT_VERSION` build settings; Fastlane bumps build numbers per upload; `eas.json` has `autoIncrement: true`.
 
 ## Debugging & log locations
 
@@ -85,3 +85,12 @@ Before widget work, check the Serena diagnostic memory at `.serena/memories/widg
 2. `npm test` — no new failures (known failures: see Testing).
 3. `npx prettier --write <changed files>`.
 4. If widget files changed, verify the widget renders (Xcode/simulator).
+
+## Release checklist
+
+Before uploading a build:
+
+1. `npx tsc --noEmit && npm test` — clean.
+2. Privacy manifests: `plutil -lint ios/ZephyrWeather/PrivacyInfo.xcprivacy ios/ZephyrWeatherWidgets/PrivacyInfo.xcprivacy`. Every target that ships to the App Store needs its own manifest; the widget extension's lives in `ios/ZephyrWeatherWidgets/PrivacyInfo.xcprivacy` and is picked up automatically by the folder-synchronized group. After archiving, confirm it is inside the bundle: `unzip -l .../ZephyrWeatherWidgetsExtension.appex | grep -i privacyinfo`.
+3. Version + build number bumped in `app.json`, `ios/ZephyrWeather/Info.plist` and the `CURRENT_PROJECT_VERSION` build settings, then committed (do not ship with a dirty `git status`).
+4. Visible user-facing features ticked in `README.md` → Roadmap; any new architectural decision recorded under `docs/decisions/`.

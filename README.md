@@ -249,10 +249,10 @@ For detailed macOS setup instructions, see [MACOS_SETUP.md](MACOS_SETUP.md).
 - [x] Widget support (iOS & macOS)
 - [x] macOS Catalyst app
 - [ ] Apple Watch companion app
-- [ ] Additional weather sources (NWS, MET Norway, etc.)
-- [ ] Weather maps (radar, satellite)
+- [x] Additional weather sources (NWS, MET Norway, etc.)
+- [x] Weather maps (radar, satellite)
 - [ ] Interactive charts
-- [ ] Background refresh
+- [x] Background refresh
 - [ ] Siri shortcuts
 - [ ] iPad-optimized layout
 

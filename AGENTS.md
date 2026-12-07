@@ -61,7 +61,7 @@ All commands run from the repo root. `standard` means defined in `package.json`/
 | `npm start`                                                                                           | start Metro bundler                      | standard                                                                         |
 | `npm run ios`                                                                                         | build & run on iOS simulator             | standard                                                                         |
 | `npm run android`                                                                                     | build & run Android (see Known Unknowns) | standard                                                                         |
-| `npm test`                                                                                            | Jest (colocated `__tests__`)             | **passes** — 5 suites, 12/12                                                     |
+| `npm test`                                                                                            | Jest (colocated `__tests__`)             | **passes** — 23 suites, 190/190                                                     |
 | `npm run lint`                                                                                        | ESLint                                   | **runs** — 48 errors / 7 warnings remain (pre-existing debt; see Known Unknowns) |
 | `npx tsc --noEmit`                                                                                    | type check                               | **passes** (clean)                                                               |
 | `npx prettier --write <file>`                                                                         | formatting (config in `.prettierrc.js`)  | standard                                                                         |
@@ -91,7 +91,7 @@ All commands run from the repo root. `standard` means defined in `package.json`/
 ## Testing
 
 - Jest + babel-jest via the `react-native` preset (`jest.config.js`); `jest.setup.js` registers the AsyncStorage in-memory mock. Tests are colocated in `__tests__` under `src/components`, `src/services`, `src/theme`, `src/utils`.
-- Run `npm test` before finishing a change — currently 5 suites, 12/12 passing.
+- Run `npm test` before finishing a change — currently 23 suites, 190/190 passing.
 - Widget scheduler logic exposes test hooks (`__widgetManagerTestUtils.resetReloadScheduler` in `src/utils/widgetManager.ts`).
 - `currentWeatherWidgetSource.test.js` asserts on the Swift widget source (`ios/ZephyrWeatherWidgets/CurrentWeatherWidget.swift`) — update it when changing the widget layout.
 
