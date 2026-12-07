@@ -232,6 +232,32 @@ export const ALL_SOURCES: WeatherSourceDef[] = [
   ...AUGMENTING_SOURCES,
 ];
 
+/** Why a source will (not) be used for a given location. */
+export type SourceAvailability = 'active' | 'gated' | 'not-for-region';
+
+/**
+ * Whether a source can serve a location right now.
+ *
+ * `gated` means the integration exists but the build has no API key for it;
+ * `not-for-region` means the service does not cover that country. The Settings
+ * source list renders these instead of pretending every source is live.
+ */
+export function sourceAvailability(
+  source: WeatherSourceDef,
+  countryCode?: string,
+): SourceAvailability {
+  if (source.requiresApiKey && !hasApiKey(source.requiresApiKey)) {
+    return 'gated';
+  }
+  const cc = countryCode?.toUpperCase();
+  if (source.tier === 'national' && cc && source.countries) {
+    return source.countries.includes(cc) ? 'active' : 'not-for-region';
+  }
+  // Augmenting global models cover everywhere; a national source without a
+  // country code is left as active (it is resolved per location at fetch time).
+  return 'active';
+}
+
 /**
  * The authoritative national source for a location, or undefined when no
  * integrated national service covers it (or its key is missing). Callers then

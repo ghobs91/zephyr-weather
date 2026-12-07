@@ -26,11 +26,24 @@ import {
   normalizeHomeCardOrder,
 } from '../types/settings';
 import {HOME_CARD_META} from '../utils/homeCards';
-import {ALL_SOURCES} from '../services/weatherSources';
+import {
+  ALL_SOURCES,
+  sourceAvailability,
+} from '../services/weatherSources';
+import {
+  REFRESH_INTERVAL_OPTIONS,
+  normalizeRefreshInterval,
+} from '../types/settings';
 import {SourceFeature} from '../types/weather';
 import appConfig from '../../app.json';
 
 const APP_VERSION = appConfig.expo.version;
+
+const AVAILABILITY_LABELS = {
+  active: 'In use',
+  gated: 'Needs API key',
+  'not-for-region': 'Not for this region',
+} as const;
 
 const SOURCE_FEATURE_LABELS: Record<SourceFeature, string> = {
   [SourceFeature.FORECAST]: 'Forecast',
@@ -52,7 +65,10 @@ export function SettingsScreen({onClose}: SettingsScreenProps = {}) {
   const insets = useSafeAreaInsets();
   const layout = useResponsiveLayout();
   
-  const {settings, updateSettings} = useWeatherStore();
+  const {settings, updateSettings, locations, currentLocationIndex} =
+    useWeatherStore();
+  const currentLocation = locations[currentLocationIndex];
+  const currentCountryCode = currentLocation?.countryCode;
   
   const {useDark, themeColors, backgroundKey} = useThemeColors();
 
@@ -294,14 +310,48 @@ export function SettingsScreen({onClose}: SettingsScreenProps = {}) {
           (value) => updateSettings({distanceUnit: value as DistanceUnit})
         )}
 
+        {/* Updates Section */}
+        {renderSectionHeader('Updates', 'update')}
+
+        {renderOptionRow(
+          'Auto-refresh',
+          String(settings.refreshInterval),
+          REFRESH_INTERVAL_OPTIONS.map(minutes => ({
+            label: `${minutes} min`,
+            value: String(minutes),
+          })),
+          value => updateSettings({refreshInterval: normalizeRefreshInterval(value)})
+        )}
+
         {/* Weather Sources Section */}
         {renderSectionHeader('Weather Sources', 'cloud-outline')}
         
+        {/* What is actually answering for the selected location right now. */}
+        {currentLocation?.weather?.base?.attribution ? (
+          <View style={[styles.sourceCard, cardSurface]}>
+            <Text style={[styles.sourceName, {color: themeColors.text}]}>
+              Serving {currentLocation.city || currentLocation.district || 'this location'}
+            </Text>
+            <Text
+              style={[
+                styles.sourceDescription,
+                {color: themeColors.textSecondary},
+              ]}>
+              {currentLocation.weather.base.attribution}
+            </Text>
+          </View>
+        ) : null}
+
         {ALL_SOURCES.map(source => {
+          const availability = sourceAvailability(source, currentCountryCode);
           return (
             <View
               key={source.id}
-              style={[styles.sourceCard, cardSurface]}>
+              style={[
+                styles.sourceCard,
+                cardSurface,
+                availability !== 'active' && styles.sourceCardInactive,
+              ]}>
               <View style={styles.sourceHeader}>
                 <View
                   style={[styles.sourceIcon, {backgroundColor: source.color}]}>
@@ -332,6 +382,15 @@ export function SettingsScreen({onClose}: SettingsScreenProps = {}) {
                   .map(feature => SOURCE_FEATURE_LABELS[feature])
                   .join(' • ')}
               </Text>
+              {availability !== 'active' ? (
+                <Text
+                  style={[
+                    styles.sourceAvailability,
+                    {color: themeColors.warning},
+                  ]}>
+                  {AVAILABILITY_LABELS[availability]}
+                </Text>
+              ) : null}
             </View>
           );
         })}
@@ -493,6 +552,14 @@ const styles = StyleSheet.create({
   },
   sourceInfo: {
     flex: 1,
+  },
+  sourceCardInactive: {
+    opacity: 0.6,
+  },
+  sourceAvailability: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 6,
   },
   sourceName: {
     fontSize: 16,
