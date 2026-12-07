@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useRef} from 'react';
+import React, {useState, useEffect, useRef, useCallback} from 'react';
 import {
   View,
   StyleSheet,
@@ -17,6 +17,7 @@ import {useWeatherFormatters} from '../hooks/useWeatherFormatters';
 import {useLocationPicker} from '../hooks/useLocationPicker';
 import {useWeatherRefresh} from '../hooks/useWeatherRefresh';
 import {useDefaultLocation} from '../hooks/useDefaultLocation';
+import {shouldPrefetchWeather} from '../utils/weatherFreshness';
 
 import {AtmosphericBackground} from '../components/AtmosphericBackground';
 import {EmptyState} from '../components/EmptyState';
@@ -43,7 +44,11 @@ function HomeContentPage({
   const {isDesktop, isWideScreen, contentPadding, maxContentWidth} = layout;
   const {useDark, themeColors} = useThemeColors();
   const isLoading = useWeatherStore((s) => s.isLoading);
-  const {refreshing, onRefresh} = useWeatherRefresh(location);
+  // Pages that are mounted but not selected keep pull-to-refresh and drop
+  // everything else: the selected location owns the automatic refresh.
+  const {refreshing, onRefresh} = useWeatherRefresh(location, {
+    autoRefresh: false,
+  });
   const showSkeleton = isLoading && !location.weather;
 
   return (
@@ -101,6 +106,7 @@ export function HomeScreen({
     currentLocationIndex,
     setCurrentLocationIndex,
     removeLocation,
+    refreshLocationWeather,
   } = useWeatherStore();
 
   const [pageIndex, setPageIndex] = useState(currentLocationIndex);
@@ -114,6 +120,28 @@ export function HomeScreen({
 
   useDefaultLocation();
   const currentLocation = locations[pageIndex];
+
+  // Exactly one automatic refresh lifecycle per screen: the selected location.
+  // The other pages in the pager only refresh on an explicit pull.
+  useWeatherRefresh(currentLocation);
+
+  /**
+   * Warm the pages next to the selected one so a swipe lands on current data.
+   * Only stale-or-missing neighbours are fetched, so bouncing between two
+   * pages does not hammer the providers.
+   */
+  const prefetchNeighbours = useCallback(
+    (index: number) => {
+      for (const offset of [-1, 1]) {
+        const neighbour = locations[index + offset];
+        if (!neighbour || !shouldPrefetchWeather(neighbour.weather)) continue;
+        refreshLocationWeather(neighbour.id).catch((err) =>
+          console.warn('Neighbour prefetch failed:', err),
+        );
+      }
+    },
+    [locations, refreshLocationWeather],
+  );
 
   // Sync pageIndex with external changes (e.g. LocationsScreen) and scroll
   // the pager to match. Also re-run when the window width changes: pager
@@ -146,6 +174,7 @@ export function HomeScreen({
     setCurrentLocationIndex(index);
     setPageIndex(index);
     picker.closePicker();
+    prefetchNeighbours(index);
   };
 
   const handleDeleteLocation = (location: Location) => {
@@ -201,6 +230,7 @@ export function HomeScreen({
               );
               setPageIndex(index);
               setCurrentLocationIndex(index);
+              prefetchNeighbours(index);
             }}
           />
         )}

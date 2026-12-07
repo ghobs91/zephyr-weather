@@ -22,6 +22,8 @@ import {PollenCard} from './PollenCard';
 import {TideCard} from './TideCard';
 import {AuroraCard} from './AuroraCard';
 import {AttributionFooter} from './AttributionFooter';
+import {StaleWeatherNotice} from './StaleWeatherNotice';
+import {refreshIntervalMs, weatherAgeMs} from '../utils/weatherFreshness';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -135,6 +137,14 @@ export function LocationWeatherContent({location, isDesktop}: Props) {
     ),
   };
 
+  // Age of the payload on screen. Anything older than the user's refresh
+  // cadence is labelled so stale data can never pass for live data.
+  const dataAgeMs = weatherAgeMs(weather?.base?.refreshTime);
+  const staleNotice =
+    dataAgeMs !== null && dataAgeMs > refreshIntervalMs(settings.refreshInterval) ? (
+      <StaleWeatherNotice themeColors={themeColors} ageMs={dataAgeMs} />
+    ) : null;
+
   const alertBanner = alerts.length > 0 && (
     <AlertBanner
       alerts={alerts}
@@ -165,6 +175,7 @@ export function LocationWeatherContent({location, isDesktop}: Props) {
           themeColors={themeColors}
           settings={settings}
         />
+        {staleNotice}
         {alertBanner}
         {cards.current}
         <View style={styles.twoColumn}>
@@ -186,6 +197,7 @@ export function LocationWeatherContent({location, isDesktop}: Props) {
   const order = normalizeHomeCardOrder(settings.cardOrder);
   return (
     <>
+      {staleNotice}
       {alertBanner}
       {order.map((id) => (
         <React.Fragment key={id}>{cards[id]}</React.Fragment>

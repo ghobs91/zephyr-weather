@@ -1,22 +1,45 @@
 import {useState, useEffect, useCallback, useRef} from 'react';
 import {AppState} from 'react-native';
 import {useWeatherStore} from '../store/weatherStore';
-import {fetchPreferredWeather} from '../services/preferredWeatherService';
-import {cacheWeatherData, getCachedWeatherData} from '../services/weatherCache';
 import {syncLiveActivity} from '../utils/liveActivityManager';
-import {Location, Weather} from '../types/weather';
+import {refreshIntervalMs} from '../utils/weatherFreshness';
+import {Location} from '../types/weather';
+
+export interface UseWeatherRefreshOptions {
+  /** Set false for pages that are mounted but not selected. Default true. */
+  autoRefresh?: boolean;
+}
 
 /**
- * Encapsulates all weather data fetching and refresh lifecycle:
- * - Shows cached data immediately while fetching fresh data
- * - Pull-to-refresh state
- * - Initial fetch when location has no cached weather
- * - Re-fetch on app foreground
- * - Periodic refresh (15 min interval)
- * - Caches results for offline resilience
+ * Weather refresh lifecycle for one location.
+ *
+ * All the work (cache → network → store) lives in the store's
+ * `refreshLocationWeather` action; this hook only owns the *schedule*:
+ *
+ * - initial fetch when the location has no weather yet
+ * - re-fetch when the app returns to the foreground
+ * - periodic refresh at the user's configured cadence (15/30/60 min)
+ * - pull-to-refresh state
+ *
+ * Pass `{autoRefresh: false}` for pages that are rendered but not selected
+ * (the other locations in the horizontal pager): they keep a working
+ * pull-to-refresh but stop running mount/foreground/interval refreshes, so a
+ * foreground with N saved locations costs one cascade instead of N.
+ *
+ * The cache is served by the store action, so a slow or failed network never
+ * blanks the screen: stale data stays visible and is labelled by the UI.
  */
-export function useWeatherRefresh(location: Location | undefined) {
-  const {updateLocationWeather, setLoading, setError} = useWeatherStore();
+export function useWeatherRefresh(
+  location: Location | undefined,
+  options: UseWeatherRefreshOptions = {},
+) {
+  const {autoRefresh = true} = options;
+  const refreshLocationWeather = useWeatherStore(
+    (state) => state.refreshLocationWeather,
+  );
+  const refreshInterval = useWeatherStore(
+    (state) => state.settings.refreshInterval,
+  );
   const [refreshing, setRefreshing] = useState(false);
   const locationRef = useRef(location);
   locationRef.current = location;
@@ -24,85 +47,51 @@ export function useWeatherRefresh(location: Location | undefined) {
   const refreshWeather = useCallback(async () => {
     const loc = locationRef.current;
     if (!loc) return;
-    try {
-      setLoading(true);
-
-      // Try to show cached data immediately for perceived speed
-      const cached = await getCachedWeatherData(loc.latitude, loc.longitude);
-      if (cached && !loc.weather) {
-        // Only apply cache if we don't already have weather data
-        updateLocationWeather(loc.id, cached);
-      }
-
-      // Fetch fresh data from network
-      const {
-        latitude,
-        longitude,
-        timezone,
-        countryCode,
-        city,
-        district,
-        province,
-      } = loc;
-      const weather = await fetchPreferredWeather(
-        latitude,
-        longitude,
-        timezone,
-        countryCode,
-        city ?? district ?? province,
-      );
-      updateLocationWeather(loc.id, weather);
-
-      // Cache for offline use
-      cacheWeatherData(latitude, longitude, weather).catch(err =>
-        console.error('Failed to cache weather:', err),
-      );
-
+    const fresh = await refreshLocationWeather(loc.id);
+    if (fresh) {
       // Reconcile the Lock Screen / Dynamic Island Live Activity.
-      syncLiveActivity().catch(err =>
+      syncLiveActivity().catch((err) =>
         console.error('Failed to sync Live Activity:', err),
       );
-    } catch (error) {
-      // If we showed cached data, don't overwrite with an error
-      if (!loc.weather) {
-        setError('Failed to fetch weather data');
-      }
-      console.error('Error fetching weather:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
     }
-  }, [setLoading, updateLocationWeather, setError]);
+  }, [refreshLocationWeather]);
 
-  // Initial fetch when location has no cached weather
+  // Initial fetch when the location has no cached weather
   useEffect(() => {
+    if (!autoRefresh) return;
     if (location && !location.weather) {
       refreshWeather();
     }
-  }, [location, refreshWeather]);
+  }, [autoRefresh, location, refreshWeather]);
 
   // Re-fetch when app returns to foreground
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', nextAppState => {
+    if (!autoRefresh) return;
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active' && locationRef.current) {
         refreshWeather();
       }
     });
     return () => subscription.remove();
-  }, [refreshWeather]);
+  }, [autoRefresh, refreshWeather]);
 
-  // Periodic refresh every 15 minutes
+  // Periodic refresh at the user's cadence
   useEffect(() => {
-    if (!location) return;
-    const interval = setInterval(() => {
-      refreshWeather();
-    }, 15 * 60 * 1000);
+    if (!autoRefresh || !location) return;
+    const interval = setInterval(
+      refreshWeather,
+      refreshIntervalMs(refreshInterval),
+    );
     return () => clearInterval(interval);
-  }, [location, refreshWeather]);
+  }, [autoRefresh, location, refreshInterval, refreshWeather]);
 
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    refreshWeather();
+    try {
+      await refreshWeather();
+    } finally {
+      setRefreshing(false);
+    }
   }, [refreshWeather]);
 
   return {refreshing, onRefresh, refreshWeather};

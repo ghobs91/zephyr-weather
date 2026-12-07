@@ -2,8 +2,14 @@ import {create} from 'zustand';
 import {persist, createJSONStorage} from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Location, Weather} from '../types/weather';
-import {AppSettings, defaultSettings} from '../types/settings';
+import {
+  AppSettings,
+  defaultSettings,
+  normalizeHomeCardOrder,
+  normalizeRefreshInterval,
+} from '../types/settings';
 import {updateLocationsList, updateAllLocationsWeatherData, updateWidgetSettings, restoreCachedWidgetData} from '../utils/widgetManager';
+import {fetchAndCacheWeather} from '../services/locationWeather';
 
 interface WeatherState {
   locations: Location[];
@@ -23,6 +29,13 @@ interface WeatherState {
   setCurrentLocationIndex: (index: number) => void;
   
   updateLocationWeather: (locationId: string, weather: Weather) => void;
+
+  /**
+   * The single refresh path for one location: serves the cached payload (even
+   * if stale), fetches fresh data, and updates state. Resolves true when fresh
+   * data was applied, false when the fetch failed (stale data is kept).
+   */
+  refreshLocationWeather: (locationId: string) => Promise<boolean>;
   
   updateSettings: (settings: Partial<AppSettings>) => void;
   resetSettings: () => void;
@@ -125,6 +138,35 @@ export const useWeatherStore = create<WeatherState>()(
         };
       }),
       
+      refreshLocationWeather: async (locationId) => {
+        const location = get().locations.find((l) => l.id === locationId);
+        if (!location) return false;
+
+        set({isLoading: true});
+        try {
+          const weather = await fetchAndCacheWeather(location, {
+            onCached: ({weather: cachedWeather}) => {
+              const current = get().locations.find((l) => l.id === locationId);
+              // Never trade fresher in-memory data for an older cached payload.
+              if (current && !current.weather) {
+                get().updateLocationWeather(locationId, cachedWeather);
+              }
+            },
+          });
+          get().updateLocationWeather(locationId, weather);
+          set({error: null});
+          return true;
+        } catch (err) {
+          // Stale data already on screen beats an error banner.
+          const current = get().locations.find((l) => l.id === locationId);
+          if (!current?.weather) set({error: 'Failed to fetch weather data'});
+          console.error('Error fetching weather:', err);
+          return false;
+        } finally {
+          set({isLoading: false});
+        }
+      },
+
       updateSettings: (updates) => set((state) => {
         const newSettings = {...state.settings, ...updates};
         
@@ -160,6 +202,26 @@ export const useWeatherStore = create<WeatherState>()(
     {
       name: 'zephyr-weather-storage',
       storage: createJSONStorage(() => AsyncStorage),
+      // v2: dropped the never-read `defaultForecastSource` and clamped
+      // `refreshInterval` onto a supported cadence.
+      version: 2,
+      migrate: (persisted, version) => {
+        const state = (persisted ?? {}) as Partial<WeatherState> & {
+          settings?: Record<string, unknown>;
+        };
+        if (version >= 2 || !state.settings) return state as WeatherState;
+        const legacy = {...state.settings};
+        delete legacy.defaultForecastSource;
+        return {
+          ...state,
+          settings: {
+            ...defaultSettings,
+            ...legacy,
+            refreshInterval: normalizeRefreshInterval(legacy.refreshInterval),
+            cardOrder: normalizeHomeCardOrder(legacy.cardOrder as string[]),
+          } as AppSettings,
+        } as WeatherState;
+      },
       partialize: (state) => ({
         locations: state.locations.map((l) => ({...l, weather: undefined})),
         settings: state.settings,

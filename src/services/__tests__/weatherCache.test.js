@@ -1,9 +1,11 @@
 const React = require('react');
 const renderer = require('react-test-renderer');
+const AsyncStorage = require('@react-native-async-storage/async-storage');
 const {
   cacheWeatherData,
   getCachedWeatherData,
   clearWeatherCache,
+  CACHE_MAX_AGE_MS,
 } = require('../weatherCache');
 const {useTodayForecast} = require('../../hooks/useTodayForecast');
 
@@ -60,12 +62,12 @@ describe('weatherCache date revival', () => {
     const cached = await getCachedWeatherData(LAT, LON);
 
     expect(cached).not.toBeNull();
-    expect(cached.dailyForecast[0].date).toBeInstanceOf(Date);
-    expect(cached.hourlyForecast[0].date).toBeInstanceOf(Date);
-    expect(cached.minutelyForecast[0].date).toBeInstanceOf(Date);
-    expect(cached.base.refreshTime).toBeInstanceOf(Date);
-    expect(cached.alerts[0].startDate).toBeInstanceOf(Date);
-    expect(cached.alerts[0].endDate).toBeInstanceOf(Date);
+    expect(cached.weather.dailyForecast[0].date).toBeInstanceOf(Date);
+    expect(cached.weather.hourlyForecast[0].date).toBeInstanceOf(Date);
+    expect(cached.weather.minutelyForecast[0].date).toBeInstanceOf(Date);
+    expect(cached.weather.base.refreshTime).toBeInstanceOf(Date);
+    expect(cached.weather.alerts[0].startDate).toBeInstanceOf(Date);
+    expect(cached.weather.alerts[0].endDate).toBeInstanceOf(Date);
   });
 
   it('lets useTodayForecast consume cached data without throwing', async () => {
@@ -77,7 +79,7 @@ describe('weatherCache date revival', () => {
       renderer.act(() => {
         tree = renderer.create(
           React.createElement(TodayProbe, {
-            dailyForecast: cached.dailyForecast,
+            dailyForecast: cached.weather.dailyForecast,
           }),
         );
       });
@@ -85,5 +87,57 @@ describe('weatherCache date revival', () => {
 
     const probe = tree.root.findByType('TodayProbe');
     expect(probe.props.resolvedDate).toBeInstanceOf(Date);
+  });
+});
+
+describe('weatherCache staleness', () => {
+  const KEY = `@zephyr_weather_cache_${LAT},${LON}`;
+
+  afterEach(async () => {
+    await clearWeatherCache();
+  });
+
+  async function seed(timestamp) {
+    await AsyncStorage.setItem(
+      KEY,
+      JSON.stringify({weather: sampleWeather(), timestamp}),
+    );
+  }
+
+  it('reports the age of a fresh payload', async () => {
+    await cacheWeatherData(LAT, LON, sampleWeather());
+
+    const cached = await getCachedWeatherData(LAT, LON);
+
+    expect(cached.ageMs).toBeGreaterThanOrEqual(0);
+    expect(cached.ageMs).toBeLessThan(60 * 1000);
+  });
+
+  it('serves a 6-hour-old payload instead of discarding it', async () => {
+    await seed(Date.now() - 6 * 60 * 60 * 1000);
+
+    const cached = await getCachedWeatherData(LAT, LON);
+
+    expect(cached).not.toBeNull();
+    expect(cached.weather.current.weatherCode).toBe('RAIN');
+    expect(cached.ageMs).toBeGreaterThanOrEqual(6 * 60 * 60 * 1000);
+  });
+
+  it('keeps a payload right up to the 7-day retention window', async () => {
+    await seed(Date.now() - (CACHE_MAX_AGE_MS - 60 * 1000));
+
+    const cached = await getCachedWeatherData(LAT, LON);
+
+    expect(cached).not.toBeNull();
+    expect(CACHE_MAX_AGE_MS).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+
+  it('purges a payload older than the retention window', async () => {
+    await seed(Date.now() - (CACHE_MAX_AGE_MS + 60 * 1000));
+
+    const cached = await getCachedWeatherData(LAT, LON);
+
+    expect(cached).toBeNull();
+    expect(await AsyncStorage.getItem(KEY)).toBeNull();
   });
 });

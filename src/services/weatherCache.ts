@@ -2,11 +2,23 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Weather} from '../types/weather';
 
 const CACHE_PREFIX = '@zephyr_weather_cache_';
-const CACHE_MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes
+/**
+ * How long a payload stays on disk. Stale data is deliberately served (with
+ * its age) instead of being thrown away: a 6-hour-old forecast beats an empty
+ * screen on a plane or in a tunnel. Anything older than this is purged.
+ */
+export const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 interface CacheEntry {
   weather: Weather;
   timestamp: number;
+}
+
+/** A cached payload plus how long ago it was written. */
+export interface CachedWeather {
+  weather: Weather;
+  /** Age of the payload in milliseconds (`Date.now() - timestamp`). */
+  ageMs: number;
 }
 
 /**
@@ -73,13 +85,16 @@ export async function cacheWeatherData(
 }
 
 /**
- * Retrieve cached weather data if it exists and is still fresh.
- * Returns null if no cache entry exists or it has expired.
+ * Retrieve the last good payload for a coordinate, however old it is (up to
+ * `CACHE_MAX_AGE_MS`). The caller decides what to do with staleness — callers
+ * that need "fresh only" compare `ageMs` to their refresh interval.
+ *
+ * Returns null when no entry exists or it is older than the retention window.
  */
 export async function getCachedWeatherData(
   latitude: number,
   longitude: number,
-): Promise<Weather | null> {
+): Promise<CachedWeather | null> {
   try {
     const raw = await AsyncStorage.getItem(cacheKey(latitude, longitude));
     if (!raw) return null;
@@ -95,7 +110,7 @@ export async function getCachedWeatherData(
       return null;
     }
 
-    return entry.weather;
+    return {weather: entry.weather, ageMs: Math.max(0, age)};
   } catch (err) {
     console.error('Failed to read cached weather data:', err);
     return null;
