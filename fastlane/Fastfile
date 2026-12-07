@@ -3,6 +3,19 @@
 default_platform(:ios)
 platform(:ios) do
 
+  # Authenticate App Store Connect calls with the API key from the environment.
+  # Without this, actions such as latest_testflight_build_number fall back to
+  # interactive Apple ID auth and fail with "No value found for 'username'".
+  before_all do
+    if ENV["APP_STORE_CONNECT_KEY_ID"] && ENV["APP_STORE_CONNECT_ISSUER_ID"] && ENV["APP_STORE_CONNECT_KEY_PATH"]
+      app_store_connect_api_key(
+        key_id: ENV["APP_STORE_CONNECT_KEY_ID"],
+        issuer_id: ENV["APP_STORE_CONNECT_ISSUER_ID"],
+        key_filepath: ENV["APP_STORE_CONNECT_KEY_PATH"],
+      )
+    end
+  end
+
   desc "Build and upload to TestFlight (no App Review submission)"
   lane :beta do
     # Bump build number to avoid "already used" errors on App Store Connect
@@ -19,9 +32,22 @@ platform(:ios) do
       scheme: "ZephyrWeather",
       configuration: "Release",
       export_method: "app-store",
+      # Automatic signing on export: the app needs an App Groups + Push capable
+      # profile and the widget extension an App Groups one. Without
+      # signingStyle the export expects manual profiles and fails with
+      # "requires a provisioning profile with the App Groups feature".
+      export_options: {
+        method: "app-store-connect",
+        signingStyle: "automatic",
+        teamID: "XTXZ3CYRPX",
+        uploadSymbols: true,
+        destination: "export",
+      },
       clean: true,
       include_symbols: true,
       output_directory: "build",
+      # Let Xcode create the profiles the app and the widget extension need.
+      export_xcargs: "-allowProvisioningUpdates",
     )
 
     # Upload to TestFlight
@@ -51,9 +77,22 @@ platform(:ios) do
       scheme: "ZephyrWeather",
       configuration: "Release",
       export_method: "app-store",
+      # Automatic signing on export: the app needs an App Groups + Push capable
+      # profile and the widget extension an App Groups one. Without
+      # signingStyle the export expects manual profiles and fails with
+      # "requires a provisioning profile with the App Groups feature".
+      export_options: {
+        method: "app-store-connect",
+        signingStyle: "automatic",
+        teamID: "XTXZ3CYRPX",
+        uploadSymbols: true,
+        destination: "export",
+      },
       clean: true,
       include_symbols: true,
       output_directory: "build",
+      # Let Xcode create the profiles the app and the widget extension need.
+      export_xcargs: "-allowProvisioningUpdates",
     )
 
     upload_to_app_store(
