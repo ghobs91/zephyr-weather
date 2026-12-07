@@ -5,7 +5,7 @@
  * that no national forecast API exposes. Data is text/JSON over HTTPS.
  * https://www.swpc.noaa.gov/content/data-access
  */
-import axios from 'axios';
+import {http} from './http';
 import {SpaceWeather} from '../types/weather';
 
 const SWPC_BASE = 'https://services.swpc.noaa.gov';
@@ -37,16 +37,13 @@ function auroraLatitudeFor(kp: number): number {
 
 export async function fetchSpaceWeather(): Promise<SpaceWeather | null> {
   const [observedRes, forecastRes, windRes] = await Promise.all([
-    axios
-      .get<KpObserved[]>(`${SWPC_BASE}/products/noaa-planetary-k-index.json`)
+    http.get<KpObserved[]>(`${SWPC_BASE}/products/noaa-planetary-k-index.json`)
       .catch(() => null),
-    axios
-      .get<
+    http.get<
         KpForecast[]
       >(`${SWPC_BASE}/products/noaa-planetary-k-index-forecast.json`)
       .catch(() => null),
-    axios
-      .get<
+    http.get<
         SolarWindSpeed[]
       >(`${SWPC_BASE}/products/summary/solar-wind-speed.json`)
       .catch(() => null),

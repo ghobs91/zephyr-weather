@@ -7,7 +7,7 @@
  * keyless warnings endpoint, so this source contributes no alerts.
  * https://data.gov.sg/
  */
-import axios from 'axios';
+import {http} from './http';
 import {Weather, Daily, HalfDay, Current} from '../types/weather';
 import {mapConditionText, weatherTextFor, moonPhaseFor} from './weatherMapping';
 import {getSunTimes, getDaylightDuration} from '../utils/sunCalc';
@@ -63,7 +63,7 @@ async function fetchStationReadings(
   latitude: number,
   longitude: number,
 ): Promise<number | undefined> {
-  const response = await axios.get<{
+  const response = await http.get<{
     metadata?: {stations?: SgStation[]};
     items?: Array<{readings?: SgReading[]}>;
   }>(`${SG_BASE}/${endpoint}`);
@@ -81,10 +81,10 @@ export async function fetchSgWeather(
   _timezone: string = 'Asia/Singapore',
 ): Promise<Weather | null> {
   const [fourDayRes, twoHourRes, temperature, humidity] = await Promise.all([
-    axios.get<{items?: Array<{forecasts?: SgForecastDay[]}>}>(
+    http.get<{items?: Array<{forecasts?: SgForecastDay[]}>}>(
       `${SG_BASE}/4-day-weather-forecast`,
     ),
-    axios.get<{
+    http.get<{
       items?: Array<{forecasts?: Array<{area: string; forecast: string}>}>;
       area_metadata?: Array<{
         name: string;

@@ -6,7 +6,7 @@
  * station observations, 24 h hourly forecast and multi-day day/night periods.
  * https://eccc-msc.github.io/open-data/msc-geomet/readme_en/
  */
-import axios from 'axios';
+import {http} from './http';
 import {
   Weather,
   Current,
@@ -149,7 +149,7 @@ async function findNearestStation(
       (longitude + span).toFixed(4),
       (latitude + span).toFixed(4),
     ].join(',');
-    const response = await axios.get<{features?: EcccFeature[]}>(
+    const response = await http.get<{features?: EcccFeature[]}>(
       `${ECCC_BASE}?f=json&limit=40&bbox=${bbox}`,
       {headers: {'User-Agent': USER_AGENT}},
     );

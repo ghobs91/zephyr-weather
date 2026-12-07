@@ -7,7 +7,7 @@
  * hourly series is left empty.
  * https://data.weather.gov.hk/weatherAPI/doc/HKO_Open_Data_API_Documentation.pdf
  */
-import axios from 'axios';
+import {http} from './http';
 import {
   Weather,
   Daily,
@@ -90,16 +90,15 @@ export async function fetchHkoWeather(
   _timezone: string = 'Asia/Hong_Kong',
 ): Promise<Weather | null> {
   const [fndRes, currentRes, warnRes] = await Promise.all([
-    axios.get<{weatherForecast?: HkoForecastDay[]; updateTime?: string}>(
+    http.get<{weatherForecast?: HkoForecastDay[]; updateTime?: string}>(
       `${HKO_API}?dataType=fnd&lang=en`,
     ),
-    axios.get<{
+    http.get<{
       temperature?: {data?: HkoReading[]};
       humidity?: {value?: number};
       uvindex?: {data?: HkoReading[]};
     }>(`${HKO_API}?dataType=rhrread&lang=en`),
-    axios
-      .get<
+    http.get<
         Record<string, HkoWarningSummary>
       >(`${HKO_API}?dataType=warnsum&lang=en`)
       .catch(() => null),

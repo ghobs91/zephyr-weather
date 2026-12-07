@@ -6,7 +6,7 @@
  * parsed with a targeted regex over the regular `BsWfsElement` records.
  * https://en.ilmatieteenlaitos.fi/open-data-manual-fmi-wfs-services
  */
-import axios from 'axios';
+import {http} from './http';
 import {Weather, WeatherCode} from '../types/weather';
 import {
   hourlyFromSeries,
@@ -99,7 +99,7 @@ export async function fetchFmiWeather(
     `&latlon=${latitude.toFixed(4)},${longitude.toFixed(4)}` +
     `&parameters=${PARAMETERS}&timestep=60`;
 
-  const response = await axios.get<string>(url, {responseType: 'text'});
+  const response = await http.get<string>(url, {responseType: 'text'});
   const xml = response.data;
   if (xml.includes('ExceptionReport')) {
     throw new Error('FMI: stored query rejected the request');

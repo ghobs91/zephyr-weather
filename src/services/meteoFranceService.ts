@@ -12,7 +12,7 @@
  * degrades to null and the app falls back to Open-Meteo.
  * https://portail-api.meteofrance.fr/
  */
-import axios from 'axios';
+import {http} from './http';
 import {Weather} from '../types/weather';
 import {apiKeys, hasApiKey} from '../config/apiKeys';
 import {
@@ -47,7 +47,7 @@ export async function fetchMeteoFranceWeather(
 ): Promise<Weather | null> {
   if (!hasApiKey('meteoFrance')) return null;
 
-  const response = await axios.get<
+  const response = await http.get<
     MeteoFrancePoint[] | {forecast?: MeteoFrancePoint[]}
   >(FORECAST_URL, {
     params: {lat: latitude, lon: longitude},

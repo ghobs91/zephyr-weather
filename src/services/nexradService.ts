@@ -7,7 +7,7 @@
  * The rendered radar overlay is provided by NOAA's ArcGIS ImageServer,
  * which composites NEXRAD base reflectivity data into map imagery.
  */
-import axios from 'axios';
+import {http} from './http';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -259,7 +259,7 @@ export async function getAvailableScans(
   for (const prefix of datePrefixes) {
     try {
       const url = `https://unidata-nexrad-level2.s3.amazonaws.com/?list-type=2&prefix=${prefix}/${stationCode}/&max-keys=500`;
-      const resp = await axios.get(url, {responseType: 'text', timeout: 12000});
+      const resp = await http.get(url, {responseType: 'text', timeout: 12000});
       scans.push(...parseS3Listing(resp.data));
     } catch (err) {
       console.warn(`NEXRAD S3 listing failed for ${prefix}/${stationCode}`, err);

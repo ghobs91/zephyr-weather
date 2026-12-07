@@ -6,7 +6,7 @@
  * property names against a live response once METEOALARM_API_KEY is set.
  * https://api.meteoalarm.org/edr/v1/faq
  */
-import axios from 'axios';
+import {http} from './http';
 import {Alert, AlertSeverity} from '../types/weather';
 import {apiKeys, hasApiKey} from '../config/apiKeys';
 
@@ -60,7 +60,7 @@ export async function fetchMeteoAlarmAlerts(
   ].join(',');
 
   try {
-    const response = await axios.get<{features?: MeteoAlarmFeature[]}>(
+    const response = await http.get<{features?: MeteoAlarmFeature[]}>(
       METEOALARM_URL,
       {
         params: {bbox, limit: 50},

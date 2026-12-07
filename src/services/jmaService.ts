@@ -7,7 +7,7 @@
  * nearest-representative-city heuristic over JMA's 58 forecast offices.
  * The forecast is 3-day granularity with 6-hourly precipitation probability.
  */
-import axios from 'axios';
+import {http} from './http';
 import {
   Weather,
   WeatherCode,
@@ -179,7 +179,7 @@ export async function fetchJmaWeather(
   timezone: string = 'Asia/Tokyo',
 ): Promise<Weather> {
   const office = nearestOffice(latitude, longitude);
-  const response = await axios.get<JmaReport[]>(
+  const response = await http.get<JmaReport[]>(
     `${JMA_BASE}/${office.code}.json`,
   );
   const report = response.data?.[0];

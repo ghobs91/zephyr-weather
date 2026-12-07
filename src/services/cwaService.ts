@@ -6,7 +6,7 @@
  * live response once CWA_API_KEY is set; unknown data degrades to null.
  * https://opendata.cwa.gov.tw/
  */
-import axios from 'axios';
+import {http} from './http';
 import {Weather, WeatherCode, Daily, HalfDay, Current} from '../types/weather';
 import {apiKeys, hasApiKey} from '../config/apiKeys';
 import {weatherTextFor, moonPhaseFor} from './weatherMapping';
@@ -92,7 +92,7 @@ export async function fetchCwaWeather(
   if (!hasApiKey('cwa')) return null;
 
   const locationName = nearestLocation(latitude, longitude);
-  const response = await axios.get<{
+  const response = await http.get<{
     records?: {location?: Array<{weatherElement?: CwaElement[]}>};
   }>(CWA_URL, {
     params: {Authorization: `CWA-${apiKeys.cwa}`, locationName},

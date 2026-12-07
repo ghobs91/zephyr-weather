@@ -1,10 +1,13 @@
-jest.mock('axios');
+jest.mock('../http', () => ({
+  http: {get: jest.fn(), post: jest.fn()},
+  REQUEST_TIMEOUT_MS: 8000,
+}));
 
-const axios = require('axios');
+const {http} = require('../http');
 
-/** Route mocked axios.get by a URL substring. */
+/** Route the shared http client's `get` by a URL substring. */
 function routeGet(routes) {
-  axios.get.mockImplementation((url) => {
+  http.get.mockImplementation((url) => {
     for (const [fragment, data] of Object.entries(routes)) {
       if (url.includes(fragment)) return Promise.resolve({data});
     }
@@ -141,6 +144,6 @@ describe('myService', () => {
   it('returns null when no location name is available', async () => {
     const weather = await fetchMyWeather(6.35, 99.8);
     expect(weather).toBeNull();
-    expect(axios.get).not.toHaveBeenCalled();
+    expect(http.get).not.toHaveBeenCalled();
   });
 });

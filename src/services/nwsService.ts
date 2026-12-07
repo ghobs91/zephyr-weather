@@ -1,4 +1,4 @@
-import axios from 'axios';
+import {http} from './http';
 import {
   Weather,
   Current,
@@ -363,7 +363,7 @@ export async function fetchNWSWeather(
     };
 
     // Step 1: Get grid point
-    const pointResponse = await axios.get<NWSPointResponse>(
+    const pointResponse = await http.get<NWSPointResponse>(
       `${NWS_API_BASE_URL}/points/${latitude.toFixed(4)},${longitude.toFixed(4)}`,
       {headers}
     );
@@ -374,10 +374,10 @@ export async function fetchNWSWeather(
     // Step 2: Fetch forecast data in parallel
     const [forecastResponse, hourlyResponse, gridDataResponse, alertsResponse] =
       await Promise.all([
-        axios.get<NWSForecastResponse>(forecast, {headers}),
-        axios.get<NWSForecastResponse>(forecastHourly, {headers}),
-        axios.get<NWSGridDataResponse>(forecastGridData, {headers}).catch(() => null),
-        axios.get<NWSAlertsResponse>(
+        http.get<NWSForecastResponse>(forecast, {headers}),
+        http.get<NWSForecastResponse>(forecastHourly, {headers}),
+        http.get<NWSGridDataResponse>(forecastGridData, {headers}).catch(() => null),
+        http.get<NWSAlertsResponse>(
           `${NWS_API_BASE_URL}/alerts/active?point=${latitude},${longitude}`,
           {headers}
         ).catch(() => ({data: {features: []}})), // Alerts may not always be available
@@ -617,7 +617,7 @@ export async function isUSLocation(
     };
 
     // Try to get a point - if it succeeds, it's a US location
-    const response = await axios.get<NWSPointResponse>(
+    const response = await http.get<NWSPointResponse>(
       `${NWS_API_BASE_URL}/points/${latitude.toFixed(4)},${longitude.toFixed(4)}`,
       {headers}
     );

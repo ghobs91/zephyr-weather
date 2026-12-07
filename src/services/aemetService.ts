@@ -8,7 +8,7 @@
  * response once AEMET_API_KEY is set.
  * https://opendata.aemet.es/
  */
-import axios from 'axios';
+import {http} from './http';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Weather, WeatherCode} from '../types/weather';
 import {apiKeys, hasApiKey} from '../config/apiKeys';
@@ -49,11 +49,11 @@ function parseCoord(raw?: string): number | undefined {
 
 /** Follows AEMET's two-step `datos` URL indirection. */
 async function fetchDatos<T>(endpoint: string): Promise<T | null> {
-  const first = await axios.get<{datos?: string}>(endpoint, {
+  const first = await http.get<{datos?: string}>(endpoint, {
     params: {api_key: apiKeys.aemet},
   });
   if (!first.data?.datos) return null;
-  const second = await axios.get<T>(first.data.datos);
+  const second = await http.get<T>(first.data.datos);
   return second.data;
 }
 

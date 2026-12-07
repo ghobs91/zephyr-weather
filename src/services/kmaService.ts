@@ -6,7 +6,7 @@
  * live response once KMA_API_KEY is set; unknown data degrades to null.
  * https://www.data.go.kr/data/15084084/openapi.do
  */
-import axios from 'axios';
+import {http} from './http';
 import {Weather, WeatherCode} from '../types/weather';
 import {apiKeys, hasApiKey} from '../config/apiKeys';
 import {
@@ -125,7 +125,7 @@ export async function fetchKmaWeather(
   const {nx, ny} = latLonToGrid(latitude, longitude);
   const base = latestBase();
 
-  const response = await axios.get<{
+  const response = await http.get<{
     response?: {body?: {items?: {item?: KmaItem[]}}};
   }>(KMA_URL, {
     params: {

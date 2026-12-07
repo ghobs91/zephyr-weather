@@ -7,7 +7,7 @@
  * has no lat/lon query, so it is cached locally for a month.
  * https://api.tidesandcurrents.noaa.gov/api/prod/
  */
-import axios from 'axios';
+import {http} from './http';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Tides, TidePrediction} from '../types/weather';
 
@@ -52,7 +52,7 @@ async function getStations(): Promise<CoopsStation[]> {
     // Fall through to a network fetch.
   }
 
-  const response = await axios.get<{stations?: CoopsStation[]}>(
+  const response = await http.get<{stations?: CoopsStation[]}>(
     `${COOPS_BASE}/mdapi/prod/webapi/stations.json?type=tidepredictions&units=english`,
   );
   const stations = (response.data.stations ?? []).filter(
@@ -102,7 +102,7 @@ export async function fetchTides(
     const station = nearestStation(stations, latitude, longitude);
     if (!station) return null;
 
-    const response = await axios.get<{
+    const response = await http.get<{
       predictions?: CoopsPrediction[];
       error?: {message?: string};
     }>(`${COOPS_BASE}/api/prod/datagetter`, {

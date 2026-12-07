@@ -1,4 +1,4 @@
-import axios from 'axios';
+import {http} from './http';
 import {
   Weather,
   Current,
@@ -190,7 +190,7 @@ export async function fetchMetNoWeather(
     'User-Agent': USER_AGENT,
   };
 
-  const response = await axios.get<MetNoResponse>(
+  const response = await http.get<MetNoResponse>(
     `${METNO_API_BASE}/complete?lat=${latitude.toFixed(4)}&lon=${longitude.toFixed(4)}`,
     {headers},
   );

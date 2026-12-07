@@ -1,4 +1,4 @@
-import axios from 'axios';
+import {http} from './http';
 import {
   Weather,
   Current,
@@ -126,7 +126,7 @@ export async function fetchBrightSkyWeather(
     .toISOString()
     .split('T')[0];
 
-  const response = await axios.get<BrightSkyWeatherResponse>(
+  const response = await http.get<BrightSkyWeatherResponse>(
     `${BRIGHTSKY_API_BASE}/weather`, {
       params: {
         lat: latitude.toFixed(4),

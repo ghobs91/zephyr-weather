@@ -6,7 +6,7 @@
  * so each field tries a few candidates and unknown data degrades to null.
  * https://developer.dataplatform.knmi.nl/edr-api
  */
-import axios from 'axios';
+import {http} from './http';
 import {Weather, WeatherCode} from '../types/weather';
 import {apiKeys, hasApiKey} from '../config/apiKeys';
 import {
@@ -53,7 +53,7 @@ export async function fetchKnmiWeather(
 ): Promise<Weather | null> {
   if (!hasApiKey('knmi')) return null;
 
-  const response = await axios.get<CoverageJson>(KNMI_URL, {
+  const response = await http.get<CoverageJson>(KNMI_URL, {
     params: {
       coords: `POINT(${longitude} ${latitude})`,
       parameterName: Object.values(CANDIDATES)

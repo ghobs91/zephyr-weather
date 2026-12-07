@@ -6,7 +6,7 @@
  * request is filtered server-side. Malay condition words are mapped locally.
  * https://developer.data.gov.my/
  */
-import axios from 'axios';
+import {http} from './http';
 import {Weather, Daily, HalfDay, Current, WeatherCode} from '../types/weather';
 import {weatherTextFor, moonPhaseFor} from './weatherMapping';
 import {getSunTimes, getDaylightDuration} from '../utils/sunCalc';
@@ -49,7 +49,7 @@ export async function fetchMyWeather(
   // No coordinates in the dataset — without a name we cannot resolve a district.
   if (!locationName) return null;
 
-  const response = await axios.get<MyForecastRow[]>(MY_FORECAST, {
+  const response = await http.get<MyForecastRow[]>(MY_FORECAST, {
     params: {location_name: locationName, limit: 100},
   });
 
