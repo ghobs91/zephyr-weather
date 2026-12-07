@@ -33,8 +33,17 @@ import {
 import {useWeatherStore} from '../store/weatherStore';
 import {useThemeColors} from '../hooks/useThemeColors';
 import {useResponsiveLayout} from '../utils/platformDetect';
+import {
+  FRAME_MOUNT_INTERVAL_MS,
+  MAX_CONCURRENT_FRAME_REQUESTS,
+  VIEWPORT_DEBOUNCE_MS,
+  overlaySizeForZoom,
+  planFrameLoad,
+  shouldCommitViewport,
+} from '../utils/radarFrames';
 import {RootStackParamList} from '../navigation/RootNavigator';
 import {FloatingGlassButton} from '../components/FloatingGlassButton';
+import {RadarLegend} from '../components/RadarLegend';
 import {
   findNearestStation,
   getAvailableScans,
@@ -56,6 +65,8 @@ import {t} from '../i18n';
 const TIMELINE_HOURS = 2;
 const PLAYBACK_INTERVAL_MS = 750; // ms per frame
 const MAX_ANIMATION_FRAMES = 20;
+/** Zoom the map opens at, and the value assumed before the first map event. */
+const INITIAL_ZOOM = 7;
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -64,9 +75,9 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 const OPENFREEMAP_DARK = 'https://tiles.openfreemap.org/styles/dark';
 const OPENFREEMAP_LIGHT = 'https://tiles.openfreemap.org/styles/positron';
 
-// Overlay frames are requested as a single georeferenced image per frame at
-// this square resolution, then anchored to the map bounds.
-const OVERLAY_PX = 1024;
+// Frame budgeting lives in src/utils/radarFrames.ts: how many pixels to ask
+// for at the current zoom, how big a pan has to be before the frames are
+// refetched, and the order frames are downloaded in.
 
 // Attribution for the basemap itself; radar/satellite sources carry their own.
 const BASE_MAP_ATTRIBUTION = '© OpenFreeMap · © OpenStreetMap';
@@ -92,7 +103,7 @@ export function RadarScreen() {
   const layout = useResponsiveLayout();
   const navigation = useNavigation<NavigationProp>();
 
-  const {settings, getCurrentLocation} = useWeatherStore();
+  const {getCurrentLocation} = useWeatherStore();
   const {useDark, themeColors} = useThemeColors();
 
   const location = getCurrentLocation();
@@ -103,6 +114,7 @@ export function RadarScreen() {
   const [selectedTimeLabel, setSelectedTimeLabel] = useState('Now');
   const [currentFrameIndex, setCurrentFrameIndex] = useState(0);
   const [mapReady, setMapReady] = useState(false);
+  const [zoom, setZoom] = useState(INITIAL_ZOOM);
   const [isPlaying, setIsPlaying] = useState(false);
   const [overlayMode, setOverlayMode] = useState<'radar' | 'satellite'>(
     'radar',
@@ -116,14 +128,12 @@ export function RadarScreen() {
   );
 
   const now = useMemo(() => Date.now(), []);
-  const timeStart = now - TIMELINE_HOURS * 60 * 60 * 1000;
 
   // Government radar provider for this location (NEXRAD / ECCC / DWD).
   // Null where no gov tile source is wired yet — the UI shows an honest
   // empty state rather than a third-party fallback (see radarProviders.ts).
   const provider = useMemo(
     () => selectRadarProvider(lat, lon, location?.countryCode),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [lat, lon, location?.countryCode],
   );
 
@@ -217,7 +227,7 @@ export function RadarScreen() {
     return () => {
       cancelled = true;
     };
-  }, [provider?.id, nearestStation.code]);
+  }, [provider, nearestStation.code]);
 
   // MapLibre map/camera refs. The OpenFreeMap vector basemap is rendered
   // natively; radar/satellite frames are georeferenced raster ImageSources
@@ -240,11 +250,51 @@ export function RadarScreen() {
     cameraRef.current?.jumpTo({center: [lon, lat]});
   }, [lat, lon]);
 
+  // Viewport commits are debounced. A pinch-zoom emits dozens of region
+  // events, and refetching every frame on each one saturates the network for
+  // frames the user never looks at. A settled viewport only advances the
+  // overlay bounds when it moved by at least VIEWPORT_MIN_CHANGE_RATIO
+  // (see src/utils/radarFrames.ts).
+  const overlayBoundsRef = useRef(overlayBounds);
+  const pendingBoundsRef = useRef<LngLatBounds | null>(null);
+  const viewportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    overlayBoundsRef.current = overlayBounds;
+  }, [overlayBounds]);
+
+  useEffect(
+    () => () => {
+      if (viewportTimerRef.current) {
+        clearTimeout(viewportTimerRef.current);
+      }
+    },
+    [],
+  );
+
   const handleRegionDidChange = useCallback(
     (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
       setMapReady(true);
-      const {bounds} = event.nativeEvent;
-      if (bounds) setOverlayBounds(bounds);
+      const {bounds, zoom: nextZoom} = event.nativeEvent;
+      if (typeof nextZoom === 'number' && Number.isFinite(nextZoom)) {
+        setZoom((previous) => (previous === nextZoom ? previous : nextZoom));
+      }
+      if (!bounds) return;
+      pendingBoundsRef.current = bounds;
+        if (viewportTimerRef.current) {
+        clearTimeout(viewportTimerRef.current);
+      }
+      viewportTimerRef.current = setTimeout(() => {
+        viewportTimerRef.current = null;
+        const pending = pendingBoundsRef.current;
+        const committed = shouldCommitViewport(
+          pending,
+          overlayBoundsRef.current,
+        );
+            if (!committed) return;
+        overlayBoundsRef.current = pending as LngLatBounds;
+        setOverlayBounds(pending as LngLatBounds);
+      }, VIEWPORT_DEBOUNCE_MS);
     },
     [],
   );
@@ -258,6 +308,10 @@ export function RadarScreen() {
   }, []);
 
   const [west, south, east, north] = overlayBounds;
+
+  // A zoomed-out view gains nothing from a 1024 px raster: it is downscaled
+  // onto a handful of screen pixels but costs four times the bytes.
+  const overlayPx = useMemo(() => overlaySizeForZoom(zoom), [zoom]);
 
   // ImageSource corners: top-left, top-right, bottom-right, bottom-left.
   const overlayCoordinates = useMemo<[LngLat, LngLat, LngLat, LngLat]>(
@@ -283,8 +337,8 @@ export function RadarScreen() {
           south,
           east,
           north,
-          OVERLAY_PX,
-          OVERLAY_PX,
+          overlayPx,
+          overlayPx,
           f.epochMs,
         ),
       );
@@ -297,8 +351,8 @@ export function RadarScreen() {
           south,
           east,
           north,
-          OVERLAY_PX,
-          OVERLAY_PX,
+          overlayPx,
+          overlayPx,
           f.epochMs,
           precipType,
         ),
@@ -311,8 +365,8 @@ export function RadarScreen() {
           south,
           east,
           north,
-          OVERLAY_PX,
-          OVERLAY_PX,
+          overlayPx,
+          overlayPx,
           f.epochMs,
         ),
       );
@@ -323,8 +377,8 @@ export function RadarScreen() {
         south,
         east,
         north,
-        OVERLAY_PX,
-        OVERLAY_PX,
+        overlayPx,
+        overlayPx,
         f.epochMs,
       ),
     );
@@ -339,6 +393,7 @@ export function RadarScreen() {
     south,
     east,
     north,
+    overlayPx,
   ]);
 
   // Stop playback whenever the frame URL set changes (new station / bounds / layer).
@@ -346,7 +401,93 @@ export function RadarScreen() {
     setIsPlaying(false);
   }, [overlayUrls]);
 
-  const framesPreloaded = mapReady && overlayUrls.length > 0;
+  // -- Frame mount budget ------------------------------------------------
+  // Mounting a raster *is* the request: MapLibre fetches every ImageSource it
+  // is given. So the visible frame plus its two nearest neighbours are mounted
+  // as soon as the frame list exists, and the rest of the timeline is mounted
+  // only when the user presses play, one frame per FRAME_MOUNT_INTERVAL_MS.
+  // (This started as an Image.prefetch gate; the platform loader never settled,
+  // so nothing was ever mounted — see src/utils/radarFrames.ts.)
+  const [mountedFrameIndices, setMountedFrameIndices] = useState<number[]>([]);
+  const mountedFrameSetRef = useRef<Set<number>>(new Set());
+  const overlayUrlsRef = useRef<string[]>([]);
+  const mountQueueRef = useRef<number[]>([]);
+  const deferredFramesRef = useRef<number[]>([]);
+  const mountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const mountNextFrame = useCallback(() => {
+    mountTimerRef.current = null;
+    const index = mountQueueRef.current.shift();
+    if (index === undefined) return;
+    mountedFrameSetRef.current.add(index);
+    setMountedFrameIndices(
+      Array.from(mountedFrameSetRef.current).sort((a, b) => a - b),
+    );
+    if (mountQueueRef.current.length > 0) {
+      mountTimerRef.current = setTimeout(mountNextFrame, FRAME_MOUNT_INTERVAL_MS);
+    }
+  }, []);
+
+  // New frame set (station, bounds, layer or raster size changed): start over
+  // from the newest frame. The first batch mounts at once — those are the
+  // frames the user is looking at — and the remainder waits for playback.
+  useEffect(() => {
+    overlayUrlsRef.current = overlayUrls;
+    if (mountTimerRef.current) clearTimeout(mountTimerRef.current);
+    mountTimerRef.current = null;
+
+    if (overlayUrls.length === 0) {
+      mountedFrameSetRef.current = new Set();
+      setMountedFrameIndices([]);
+      mountQueueRef.current = [];
+      deferredFramesRef.current = [];
+      return;
+    }
+
+    const plan = planFrameLoad(overlayUrls.length, overlayUrls.length - 1);
+    const burst = [...plan.immediate, ...plan.prefetch].slice(
+      0,
+      MAX_CONCURRENT_FRAME_REQUESTS,
+    );
+    mountedFrameSetRef.current = new Set(burst);
+    setMountedFrameIndices([...burst].sort((a, b) => a - b));
+    mountQueueRef.current = plan.prefetch.filter(
+      (index) => !burst.includes(index),
+    );
+    deferredFramesRef.current = plan.deferred;
+  }, [overlayUrls]);
+
+  useEffect(
+    () => () => {
+      if (mountTimerRef.current) clearTimeout(mountTimerRef.current);
+    },
+    [],
+  );
+
+  // Playback is the only feature that needs the rest of the timeline.
+  useEffect(() => {
+    if (!isPlaying || deferredFramesRef.current.length === 0) return;
+    mountQueueRef.current.push(...deferredFramesRef.current);
+    deferredFramesRef.current = [];
+    if (!mountTimerRef.current) {
+      mountTimerRef.current = setTimeout(mountNextFrame, FRAME_MOUNT_INTERVAL_MS);
+    }
+  }, [isPlaying, mountNextFrame]);
+
+  // Index of the frame currently painted, so a pending frame cannot blank the
+  // map: the previous frame stays visible until the next one has downloaded.
+  const [paintedFrameIndex, setPaintedFrameIndex] = useState(-1);
+  useEffect(() => {
+    if (mountedFrameSetRef.current.has(currentFrameIndex)) {
+      setPaintedFrameIndex(currentFrameIndex);
+    }
+  }, [currentFrameIndex, mountedFrameIndices]);
+
+  const visibleFrameIndex = mountedFrameSetRef.current.has(currentFrameIndex)
+    ? currentFrameIndex
+    : paintedFrameIndex;
+
+  const framesPreloaded = mapReady && mountedFrameIndices.length > 0;
 
   // -- Frame-based timeline helpers --
 
@@ -552,27 +693,28 @@ export function RadarScreen() {
             minZoom={3}
             maxZoom={12}
           />
-          {/* Overlay — every frame mounted as a georeferenced raster source,
-              only the current one visible (avoids re-fetch during playback). */}
-          {overlayUrls.map((url, i) => (
+          {/* Overlay — only frames whose raster has downloaded are mounted
+              (see the frame budget above); the painted one is the only visible
+              layer. */}
+          {mountedFrameIndices.map((i) => (
             <ImageSource
               key={frames[i]?.key ?? `frame-${i}`}
               id={`overlay-${i}`}
-              url={url}
+              url={overlayUrls[i]}
               coordinates={overlayCoordinates}>
               <Layer
                 id={`overlay-layer-${i}`}
                 type="raster"
                 paint={{
                   'raster-opacity':
-                    i === currentFrameIndex
+                    i === visibleFrameIndex
                       ? overlayMode === 'satellite'
                         ? 1
                         : 0.7
                       : 0,
                 }}
                 layout={{
-                  visibility: i === currentFrameIndex ? 'visible' : 'none',
+                  visibility: i === visibleFrameIndex ? 'visible' : 'none',
                 }}
               />
             </ImageSource>
@@ -656,6 +798,19 @@ export function RadarScreen() {
               </Text>
             </View>
           )}
+
+        {/* Legend — provider-specific, collapsed to one chip. */}
+        {scanStatus === 'ready' && (
+          <View style={styles.legendContainer}>
+            <RadarLegend
+              themeColors={themeColors}
+              overlayMode={overlayMode}
+              providerId={provider?.id ?? null}
+              precipType={precipType}
+              frameLabel={selectedTimeLabel}
+            />
+          </View>
+        )}
 
         {/* Attribution */}
         <View
@@ -893,6 +1048,11 @@ const styles = StyleSheet.create({
   stationBadgeText: {
     fontSize: 10,
     fontWeight: '500',
+  },
+  legendContainer: {
+    position: 'absolute',
+    bottom: 22,
+    left: 8,
   },
   attribution: {
     position: 'absolute',
