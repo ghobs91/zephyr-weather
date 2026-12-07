@@ -11,10 +11,19 @@ import Foundation
 import os.log
 
 enum ZephyrWeatherFetcher {
-    /// Skip a network request when the cached record was written this recently.
-    /// Open-Meteo refreshes roughly every 15 minutes; 10 avoids duplicate
-    /// fetches when both widgets refresh close together.
-    static let freshnessInterval: TimeInterval = 10 * 60
+    /// Trust window for the app's own record (current + hourly).
+    ///
+    /// The app refreshes on the user's cadence — 15, 30 or 60 minutes, with 60
+    /// as the default (`src/types/settings.ts`). Anything the app wrote within
+    /// this window is at least as current as what Open-Meteo would return, and
+    /// it is built from the authoritative national service for the region, so
+    /// the widget serves it instead of spending a request. Past the window the
+    /// widget fetches for itself.
+    static let freshnessInterval: TimeInterval = 30 * 60
+
+    /// Producer stamp written when the widget/background task does the fetch.
+    /// The app stamps `"app"` itself (`src/utils/widgetManager.ts`).
+    static let producerOpenMeteo = "open-meteo"
 
     /// How long the app's own daily forecast is treated as authoritative.
     ///
@@ -36,6 +45,15 @@ enum ZephyrWeatherFetcher {
         return URLSession(configuration: configuration)
     }()
 
+    /// Whether the record the app pushed is still inside the trust window.
+    ///
+    /// Pure so it can be exercised at the 29/31-minute boundary without a
+    /// network or a shared container; `refreshWeather` is the only caller.
+    static func trustsAppRecord(updatedAt: Date?, now: Date = Date()) -> Bool {
+        guard let updatedAt else { return false }
+        return now.timeIntervalSince(updatedAt) < freshnessInterval
+    }
+
     /// Fetch (or return cached) weather for a configured widget location.
     /// Returns nil only when there is no location to fetch and no cache.
     static func refreshWeather(for locationId: String?) async -> WeatherData? {
@@ -53,8 +71,7 @@ enum ZephyrWeatherFetcher {
             return cached
         }
 
-        if let cached, let updated = cached.lastUpdated,
-           Date().timeIntervalSince(updated) < freshnessInterval {
+        if let cached, trustsAppRecord(updatedAt: cached.lastUpdated) {
             return cached
         }
 
@@ -125,6 +142,7 @@ enum ZephyrWeatherFetcher {
         )
 
         return WeatherData(
+            producer: producerOpenMeteo,
             current: fetched.current ?? cached.current,
             daily: daily,
             hourly: fetched.hourly,
@@ -244,6 +262,7 @@ enum ZephyrWeatherFetcher {
         }()
 
         return WeatherData(
+            producer: producerOpenMeteo,
             current: current,
             daily: daily,
             hourly: hourly,

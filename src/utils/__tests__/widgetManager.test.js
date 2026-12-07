@@ -15,9 +15,12 @@ jest.mock('react-native', () => ({
 
 const {defaultSettings} = require('../../types/settings');
 const {WeatherCode} = require('../../types/weather');
+const fs = require('fs');
+const path = require('path');
 const {
   __widgetManagerTestUtils,
   updateAllLocationsWeatherData,
+  WIDGET_TRUST_WINDOW_MS,
 } = require('../widgetManager');
 
 function createWeather(tempCelsius) {
@@ -206,5 +209,57 @@ describe('widgetManager reload scheduling', () => {
 
     expect(weatherData.nyc.locationName).toBe('New York');
     expect(weatherData.nyc.lastUpdated).toBe('2026-04-18T12:30:00.000Z');
+  });
+});
+describe('widget trust window', () => {
+  const swiftSource = fs.readFileSync(
+    path.join(
+      __dirname,
+      '../../../ios/ZephyrWeatherWidgets/ZephyrWeatherFetcher.swift',
+    ),
+    'utf8',
+  );
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-04-18T12:00:00.000Z'));
+    mockSetItem.mockResolvedValue(undefined);
+    mockGetItem.mockResolvedValue(null);
+    mockReloadWidgets.mockResolvedValue(undefined);
+    mockSetItem.mockClear();
+    __widgetManagerTestUtils.resetReloadScheduler();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('stamps app-written records with the app producer', async () => {
+    await updateAllLocationsWeatherData([createLocation(18)], defaultSettings);
+
+    const weatherCall = mockSetItem.mock.calls.find(
+      ([key]) => key === 'weatherData',
+    );
+    const shared = JSON.parse(weatherCall[1]);
+
+    expect(shared.sf.producer).toBe('app');
+    expect(shared.sf.lastUpdated).toBe('2026-04-18T12:00:00.000Z');
+  });
+
+  it('keeps the app trust window at 30 minutes on both sides of the bridge', () => {
+    expect(WIDGET_TRUST_WINDOW_MS).toBe(30 * 60 * 1000);
+    // The widget's own constant, which the Swift build reads at runtime.
+    expect(swiftSource).toContain(
+      'static let freshnessInterval: TimeInterval = 30 * 60',
+    );
+    expect(swiftSource).toContain('static let producerOpenMeteo = "open-meteo"');
+    expect(swiftSource).toContain(
+      'static func trustsAppRecord(updatedAt: Date?, now: Date = Date()) -> Bool',
+    );
+    // A 30-minute record must not be trusted at exactly the boundary: the
+    // comparison is strict so the widget refreshes at 30:00, not at 30:01.
+    expect(swiftSource).toContain(
+      'return now.timeIntervalSince(updatedAt) < freshnessInterval',
+    );
   });
 });

@@ -15,6 +15,17 @@ let pendingWidgetUpdate: ReturnType<typeof setTimeout> | null = null;
 let lastWidgetReloadAt = 0;
 const WIDGET_RELOAD_COOLDOWN_MS = 1500;
 
+/**
+ * How long the widget extension trusts a record the app wrote before it spends
+ * its own request. Mirrors `ZephyrWeatherFetcher.freshnessInterval` in
+ * `ios/ZephyrWeatherWidgets/ZephyrWeatherFetcher.swift` — the app refreshes on
+ * the 15/30/60 min cadence, so 30 min matches what the user last saw.
+ */
+export const WIDGET_TRUST_WINDOW_MS = 30 * 60 * 1000;
+
+/** Who wrote a shared weather record. */
+export type WeatherDataProducer = 'app' | 'open-meteo';
+
 async function setSharedItem(key: string, value: string): Promise<void> {
   const bridge = NativeModules.ZephyrWidgetBridge;
   if (bridge) {
@@ -131,6 +142,7 @@ interface WidgetWeatherData {
   locationName: string;
   temperatureUnit: string;
   lastUpdated: string;
+  producer: WeatherDataProducer;
 }
 
 interface SharedLocation {
@@ -401,6 +413,9 @@ function createWidgetWeatherData(location: Location, settings?: AppSettings): Wi
     locationName: location.city ?? 'Unknown Location',
     temperatureUnit: unit,
     lastUpdated: new Date().toISOString(),
+    // Stamps the record as app-authored so the widget knows it may trust it
+    // for `WIDGET_TRUST_WINDOW_MS` instead of fetching for itself.
+    producer: 'app',
   };
 }
 

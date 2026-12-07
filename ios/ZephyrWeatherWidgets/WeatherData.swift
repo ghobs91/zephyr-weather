@@ -70,6 +70,12 @@ struct WidgetSettings: Codable {
 }
 
 struct WeatherData: Codable {
+    /// Which writer produced this record. `"app"` means the React Native app
+    /// pushed it through the App Group (authoritative, built from national
+    /// services); `"open-meteo"` means the widget or the background task
+    /// fetched it itself. Decodes as nil for records written by older builds.
+    let producer: String?
+
     let current: CurrentWeather?
     let daily: [DailyForecast]
     let hourly: [HourlyForecast]
@@ -392,6 +398,7 @@ class WeatherDataManager {
         }
         
         return WeatherData(
+            producer: "app",
             current: WeatherData.CurrentWeather(
                 temperature: 18,  // Celsius (65°F)
                 feelsLike: 17,  // Celsius (63°F)
